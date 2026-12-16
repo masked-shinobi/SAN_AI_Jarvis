@@ -1,0 +1,101 @@
+pub mod ollama;
+use rusqlite::{params, Connection};
+use serde::Serialize;
+use std::{path::Path, sync::Mutex};
+
+pub struct Tasks(Mutex<Connection>);
+#[derive(Debug, Serialize)]
+pub struct Task {
+    id: i64,
+    title: String,
+    done: bool,
+}
+
+impl Tasks {
+    pub fn open(file: &Path) -> rusqlite::Result<Self> {
+        let db = Connection::open(file)?;
+        db.busy_timeout(std::time::Duration::from_secs(2))?;
+        db.pragma_update(None, "journal_mode", "WAL")?;
+        match db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? {
+            0 => db.execute_batch(include_str!("../../../migrations/001_tasks.sql"))?,
+            1 => (),
+            _ => return Err(rusqlite::Error::InvalidQuery),
+        }
+        Ok(Self(Mutex::new(db)))
+    }
+    fn db(&self) -> Result<std::sync::MutexGuard<'_, Connection>, &'static str> {
+        self.0
+            .lock()
+            .map_err(|_| "Restart the app to reconnect to task storage.")
+    }
+    pub fn list(&self) -> Result<Vec<Task>, &'static str> {
+        let db = self.db()?;
+        let msg = "Could not read your local tasks.";
+        let mut query = db
+            .prepare("SELECT id,title,done FROM tasks ORDER BY done,id DESC")
+            .map_err(|_| msg)?;
+        let rows = query
+            .query_map([], |row| {
+                Ok(Task {
+                    id: row.get(0)?,
+                    title: row.get(1)?,
+                    done: row.get(2)?,
+                })
+            })
+            .map_err(|_| msg)?;
+        rows.collect::<Result<_, _>>().map_err(|_| msg)
+    }
+    pub fn add(&self, title: &str) -> Result<(), &'static str> {
+        let title = title.trim();
+        if title.is_empty() || title.chars().count() > 240 || title.contains('\0') {
+            return Err("Use a title between 1 and 240 characters.");
+        }
+        self.db()?
+            .execute("INSERT INTO tasks(title) VALUES (?)", [title])
+            .map_err(|_| "Could not save the task.")?;
+        Ok(())
+    }
+    pub fn set_done(&self, id: i64, done: bool) -> Result<(), &'static str> {
+        match self
+            .db()?
+            .execute("UPDATE tasks SET done=? WHERE id=?", params![done, id])
+        {
+            Ok(1) => Ok(()),
+            _ => Err("Could not update that task."),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn validates_and_roundtrips() {
+        let db = Tasks::open(Path::new(":memory:")).unwrap();
+        assert!(db.add(" \n ").is_err());
+        assert!(db.add(&"a".repeat(241)).is_err());
+        assert!(db.set_done(42, true).is_err());
+        db.add("  Review 'report'  ").unwrap();
+        let tasks = db.list().unwrap();
+        assert_eq!(tasks[0].title, "Review 'report'");
+        db.set_done(tasks[0].id, true).unwrap();
+        assert!(db.list().unwrap()[0].done);
+    }
+    #[test]
+    fn survives_restart() {
+        let path = std::env::temp_dir().join(format!(
+            "san-test-{}-{}.sqlite",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        Tasks::open(&path).unwrap().add("persist").unwrap();
+        assert_eq!(
+            Tasks::open(&path).unwrap().list().unwrap()[0].title,
+            "persist"
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+}

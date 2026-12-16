@@ -1,0 +1,844 @@
+import { useEffect, useRef, useState, ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import "@fontsource-variable/inter";
+import "@fontsource/jetbrains-mono/latin-400.css";
+import "./style.css";
+import * as api from "./bridge";
+import type { Task, Message, Metrics } from "./bridge";
+
+const pages = [
+  ["home", "Command Centre"],
+  ["assistant", "AI Assistant"],
+  ["tasks", "Tasks"],
+  [
+    "workflows",
+    "Automation Studio",
+    "Workflow triggers, schedules and approval steps",
+  ],
+  [
+    "integrations",
+    "Integrations",
+    "Gmail, Notion, Calendar and other MCP tools",
+  ],
+  [
+    "scripts",
+    "Skills & Scripts",
+    "Script review, version history and controlled runs",
+  ],
+  ["memory", "Memory Centre", "Search, review and clear long-term memories"],
+  ["logs", "Activity & Logs"],
+  ["monitor", "System Monitor"],
+  ["settings", "Settings"],
+] as const;
+const icon = (name: string) => <img src={"/assets/" + name + ".svg"} alt="" />;
+const label = (key: string) => pages.find((p) => p[0] === key)?.[1] ?? key;
+const gib = (n: number) => (n / 2 ** 30).toFixed(1);
+function Dialog({
+  title,
+  close,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const node = ref.current!;
+    node.showModal();
+    node.querySelector("input")?.focus();
+    return () => node.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      onCancel={close}
+      aria-label={title}
+      onClick={(e) => {
+        if (e.target === ref.current) close();
+      }}
+    >
+      <section>
+        <header>
+          <h2>{title}</h2>
+          <button aria-label="Close dialog" onClick={close}>
+            {icon("close")}
+          </button>
+        </header>
+        {children}
+      </section>
+    </dialog>
+  );
+}
+function App() {
+  const [screen, setScreen] = useState("home"),
+    [modal, setModal] = useState(""),
+    [filter, setFilter] = useState("");
+  const [collapsed, setCollapsed] = useState(
+    localStorage.getItem("compact") === "true",
+  );
+  const [eco, setEco] = useState(localStorage.getItem("eco") === "true");
+  const [name, setName] = useState(localStorage.getItem("name") || "");
+  const [tasks, setTasks] = useState<Task[]>([]),
+    [title, setTitle] = useState(""),
+    [error, setError] = useState("");
+  const [stats, setStats] = useState<Metrics>(),
+    [time, setTime] = useState(new Date());
+  const [events, setEvents] = useState<string[]>([]);
+  const [models, setModels] = useState<string[]>([]),
+    [model, setModel] = useState(""),
+    [status, setStatus] = useState(
+      api.native ? "Checking Ollama…" : "Browser preview",
+    );
+  const [thread, setThread] = useState<Message[]>([]),
+    [prompt, setPrompt] = useState(""),
+    [busy, setBusy] = useState(false),
+    [plan, setPlan] = useState(false);
+  const [inspector, setInspector] = useState(false);
+  const bottom = useRef<HTMLDivElement>(null),
+    input = useRef<HTMLTextAreaElement>(null);
+  const openCount = tasks.filter((t) => !t.done).length;
+  const say = (event: string) =>
+    setEvents((old) =>
+      [new Date().toLocaleTimeString() + "   " + event, ...old].slice(0, 80),
+    );
+  const fail = (reason: unknown) =>
+    setError(
+      typeof reason === "string"
+        ? reason
+        : "Could not save this change locally.",
+    );
+  async function refresh() {
+    if (!api.native) return;
+    setStatus("Checking Ollama…");
+    try {
+      const found = await api.models();
+      setModels(found);
+      const prior = localStorage.getItem("model");
+      setModel(found.find((m) => m === prior) || found[0] || "");
+      setStatus(found.length ? "Ollama ready" : "No supported local models");
+    } catch {
+      setModels([]);
+      setModel("");
+      setStatus("Ollama offline");
+    }
+  }
+  useEffect(() => {
+    api.tasks().then(setTasks).catch(fail);
+    refresh();
+    const read = () => {
+      if (!document.hidden) {
+        setTime(new Date());
+        if (api.native)
+          api
+            .metrics()
+            .then(setStats)
+            .catch(() => setStats(undefined));
+      }
+    };
+    read();
+    const id = setInterval(read, 5000);
+    document.addEventListener("visibilitychange", read);
+    const key = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setFilter("");
+        setModal((old) => (old ? "" : "commands"));
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", read);
+      window.removeEventListener("keydown", key);
+    };
+  }, []);
+  useEffect(() => {
+    if (screen === "assistant")
+      bottom.current?.scrollIntoView({ block: "nearest" });
+  }, [thread, screen]);
+  function navigate(key: string) {
+    setModal("");
+    setFilter("");
+    if (key === "new") {
+      setTitle("");
+      setModal("new");
+      return;
+    }
+    if (pages.find((p) => p[0] === key)?.[2]) {
+      setModal(key);
+      return;
+    }
+    setScreen(key);
+    if (key === "assistant") input.current?.focus();
+  }
+  async function change(task?: Task) {
+    if (!task && !title.trim()) return;
+    try {
+      if (task) await api.toggle(task);
+      else await api.add(title.trim());
+      setModal("");
+      setTitle("");
+      setError("");
+      say(
+        task
+          ? task.done
+            ? "Task reopened"
+            : "Task completed"
+          : "Task saved locally",
+      );
+      setTasks(await api.tasks());
+    } catch (e) {
+      fail(e);
+    }
+  }
+  async function submit() {
+    if (!prompt.trim() || busy) return;
+    if (!model) {
+      setModal("models");
+      return;
+    }
+    const next: Message[] = [
+      ...thread,
+      { role: "user", content: prompt.trim() },
+    ];
+    setBusy(true);
+    setError("");
+    setPrompt("");
+    setScreen("assistant");
+    say("Started local reply · " + model);
+    let answer = "";
+    setThread([...next, { role: "assistant", content: "" }]);
+    try {
+      await api.send(model, next, plan, (token) => {
+        answer += token;
+        setThread([...next, { role: "assistant", content: answer }]);
+      });
+      say("Reply received");
+    } catch (e) {
+      if (!answer) {
+        setThread(thread);
+        setPrompt(next.at(-1)!.content);
+      }
+      fail(e);
+      say("Local reply interrupted");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const current = pages.find((p) => p[0] === modal);
+  const commands = [
+    ["new", "Create task"],
+    ...pages.filter((p) => !p[2]),
+  ].filter((p) => p[1].toLowerCase().includes(filter.toLowerCase()));
+  const date = time
+    .toLocaleDateString("en-US", {
+      weekday: "long",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    })
+    .replace(",", " ·");
+  const greeting =
+    time.getHours() < 12
+      ? "Good morning"
+      : time.getHours() < 18
+        ? "Good afternoon"
+        : "Good evening";
+  const state = busy ? "Thinking" : eco ? "Eco" : "Standby";
+  const activity = (
+    <div className="activity">
+      {events.length === 0 ? (
+        <p>No activity this session.</p>
+      ) : (
+        events.map((e, i) => <p key={i}>{e}</p>)
+      )}
+    </div>
+  );
+  const taskList = (
+    <section className="list">
+      {tasks.length === 0 ? (
+        <p>Use Create task to add your first item.</p>
+      ) : (
+        tasks.map((t) => (
+          <label key={t.id}>
+            <input
+              type="checkbox"
+              checked={t.done}
+              onChange={() => change(t)}
+            />
+            <span>{t.title}</span>
+          </label>
+        ))
+      )}
+    </section>
+  );
+  const modelPanel = (
+    <>
+      <p>
+        {api.native
+          ? status
+          : "Local chat is available in the Windows desktop app."}
+      </p>
+      {models.map((m) => (
+        <button
+          className={"row " + (m === model ? "chosen" : "")}
+          key={m}
+          disabled={busy}
+          onClick={() => {
+            localStorage.setItem("model", m);
+            setModel(m);
+            setModal("");
+          }}
+        >
+          {m}
+          {m === model ? " ✓" : ""}
+        </button>
+      ))}
+      {api.native && (
+        <>
+          <p>
+            Start Ollama with a supported local Qwen, Gemma or Llama model
+            installed.
+          </p>
+          <button className="action" disabled={busy} onClick={refresh}>
+            Refresh models
+          </button>
+        </>
+      )}
+    </>
+  );
+  return (
+    <div
+      className={"app" + (collapsed ? " compact" : "") + (eco ? " eco" : "")}
+    >
+      <header className="bar" data-tauri-drag-region>
+        <strong>
+          <i /> SAN AI
+        </strong>
+        <code>v0.1.0</code>
+        <span className="crumb">/　{label(screen)}</span>
+        <button
+          className="model"
+          disabled={busy}
+          onClick={() => setModal("models")}
+        >
+          <i />
+          {model || status}
+        </button>
+        <div className="drag" data-tauri-drag-region />
+        <button
+          className="quick"
+          onClick={() => {
+            setFilter("");
+            setModal("commands");
+          }}
+        >
+          {icon("search")}Quick command <kbd>Ctrl+K</kbd>
+        </button>
+        <code className="metrics">
+          {stats
+            ? "RAM " +
+              gib(stats[0]) +
+              "/" +
+              Math.round(stats[1] / 2 ** 30) +
+              " GB　CPU " +
+              Math.round(stats[2]) +
+              "%"
+            : api.native
+              ? "Reading system…"
+              : "Preview"}
+        </code>
+        <button
+          className="power"
+          title="Toggle reduced animation"
+          onClick={() => {
+            localStorage.setItem("eco", String(!eco));
+            setEco(!eco);
+          }}
+        >
+          {eco ? "Eco" : "Balanced"}
+        </button>
+        <button
+          aria-label="Toggle activity"
+          aria-pressed={inspector}
+          onClick={() => setInspector(!inspector)}
+        >
+          {icon("inspector")}
+        </button>
+        {api.native && (
+          <div className="windows">
+            {(["minimize", "toggleMaximize", "close"] as const).map((op, i) => (
+              <button
+                key={op}
+                aria-label={op}
+                onClick={() => api.windowAction(op).catch(fail)}
+              >
+                {icon(["minimize", "maximize", "close"][i])}
+              </button>
+            ))}
+          </div>
+        )}
+      </header>
+      <aside>
+        <div className="collapse">
+          <span>Workspace</span>
+          <button
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={() => {
+              localStorage.setItem("compact", String(!collapsed));
+              setCollapsed(!collapsed);
+            }}
+          >
+            {icon("collapse")}
+          </button>
+        </div>
+        <nav>
+          {pages.map(([id, text, planned]) => (
+            <button
+              title={text + (planned ? " · Planned" : "")}
+              aria-label={text}
+              key={id}
+              aria-current={id === screen ? "page" : undefined}
+              onClick={() => navigate(id)}
+            >
+              {icon(id)}
+              <span>{text}</span>
+              {id === screen ? (
+                <i />
+              ) : id === "tasks" ? (
+                <b>{openCount}</b>
+              ) : planned ? (
+                <small>Later</small>
+              ) : null}
+            </button>
+          ))}
+        </nav>
+        <footer>
+          <button title="Profile settings" onClick={() => navigate("settings")}>
+            <b>
+              {name
+                ? name
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map((s) => s[0])
+                    .join("")
+                    .toUpperCase()
+                : "SA"}
+            </b>
+            <span>
+              {name || "Local profile"}
+              <code>{model || status}</code>
+            </span>
+          </button>
+          <code>
+            <i />
+            {api.native ? "Desktop online" : "Browser preview"}
+          </code>
+        </footer>
+      </aside>
+      <main key={screen} className={inspector ? "inspecting" : ""}>
+        {screen === "home" ? (
+          <>
+            <section className="intro">
+              <div>
+                <div className="date">
+                  {date}
+                  <span className={model ? "ready" : ""}>{status}</span>
+                </div>
+                <h1>
+                  {greeting}
+                  {name ? ", " + name : ""}
+                </h1>
+                <p>
+                  {openCount
+                    ? openCount +
+                      " open " +
+                      (openCount === 1 ? "task" : "tasks") +
+                      " on this device."
+                    : "Your task queue is clear."}{" "}
+                  {model
+                    ? "Start a private conversation or draft a plan."
+                    : api.native
+                      ? "Check your model connection to start a chat."
+                      : "Open the desktop app for local AI and system monitoring."}
+                </p>
+              </div>
+              <div className="actions">
+                <button className="primary" onClick={() => navigate("new")}>
+                  {icon("create")}Create task
+                </button>
+                <button onClick={() => navigate("workflows")}>
+                  {icon("play")}Start automation
+                </button>
+                <button onClick={() => navigate("integrations")}>
+                  {icon("connect")}Connect app
+                </button>
+                <button onClick={() => navigate("assistant")}>
+                  {icon("open")}Open AI Assistant
+                </button>
+              </div>
+            </section>
+            <section className="core">
+              <article>
+                <label>
+                  Local runtime
+                  <i />
+                </label>
+                <h3>{api.native ? "SAN AI · Desktop" : "Design preview"}</h3>
+                <code>
+                  {api.native ? "SQLite · Local tasks" : "Browser storage"}
+                </code>
+                <hr />
+                <label>Execution status{icon("bolt")}</label>
+                <h3>
+                  {busy ? "Generating a reply" : "Standby · Ready for commands"}
+                </h3>
+                <code>{events.length} session events</code>
+              </article>
+              <div className="center">
+                <button
+                  className={"sphere " + (busy ? "thinking" : "")}
+                  onClick={() => navigate("assistant")}
+                  aria-label="Open assistant"
+                >
+                  <span>
+                    <img src="/assets/sphere.png" alt="" />
+                  </span>
+                </button>
+                <div className="states">
+                  {[
+                    "Standby",
+                    "Listening",
+                    "Thinking",
+                    "Executing",
+                    "Approval",
+                    "Eco",
+                  ].map((s) => (
+                    <span key={s} className={s === state ? "chosen" : ""}>
+                      {s}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <article>
+                <label>
+                  Selected AI model
+                  <button onClick={() => setModal("models")}>Ollama</button>
+                </label>
+                <h3>
+                  <code>{model || "No model selected"}</code>
+                </h3>
+                <code>{status}</code>
+                <hr />
+                <label>Task queue</label>
+                <button className="queue" onClick={() => navigate("tasks")}>
+                  {[
+                    ["Active", busy ? 1 : 0],
+                    ["Open", openCount],
+                    ["Done", tasks.length - openCount],
+                    ["Wait", 0],
+                  ].map(([n, v]) => (
+                    <span key={n}>
+                      <b>{v}</b>
+                      {n}
+                    </span>
+                  ))}
+                </button>
+              </article>
+              <div className="tiles">
+                <article>
+                  <h3>Local tasks</h3>
+                  <p>
+                    {tasks.find((t) => !t.done)?.title || "No pending tasks"}
+                  </p>
+                  <button onClick={() => navigate("tasks")}>
+                    View tasks →
+                  </button>
+                </article>
+                <article>
+                  <h3>Email & Calendar</h3>
+                  <p>Disconnected</p>
+                  <button onClick={() => navigate("integrations")}>
+                    {icon("queue")}View integrations
+                  </button>
+                </article>
+                <article>
+                  <h3>Automations & Apps</h3>
+                  <p>No active workflows</p>
+                  <button onClick={() => navigate("workflows")}>
+                    Open Studio →
+                  </button>
+                </article>
+              </div>
+            </section>
+          </>
+        ) : (
+          <section className="page">
+            <header>
+              <h1>{label(screen)}</h1>
+              {screen === "tasks" && (
+                <button className="primary" onClick={() => navigate("new")}>
+                  Create task
+                </button>
+              )}
+              {screen === "assistant" && (
+                <button
+                  className="action"
+                  disabled={busy}
+                  onClick={() => {
+                    setThread([]);
+                    setError("");
+                    setPrompt("");
+                  }}
+                >
+                  New chat
+                </button>
+              )}
+            </header>
+            {screen === "assistant" && (
+              <>
+                <p>
+                  Session only · {plan ? "Draft a plan" : "Chat"} · Tools
+                  disabled
+                </p>
+                {!thread.length && !model && modelPanel}
+                <div aria-live="polite">
+                  {thread.map((m, i) => (
+                    <article className="message" key={i}>
+                      <label>{m.role === "user" ? "You" : "SAN AI"}</label>
+                      {m.content || "Thinking…"}
+                    </article>
+                  ))}
+                </div>
+                <div ref={bottom} />
+              </>
+            )}
+            {screen === "tasks" && taskList}
+            {screen === "logs" && (
+              <>
+                <p>
+                  Activity for this session only. Message and task contents are
+                  excluded.
+                </p>
+                {activity}
+              </>
+            )}
+            {screen === "monitor" && (
+              <>
+                <p>
+                  {stats
+                    ? "RAM " +
+                      gib(stats[0]) +
+                      " of " +
+                      gib(stats[1]) +
+                      " GiB in use · CPU " +
+                      Math.round(stats[2]) +
+                      "%"
+                    : api.native
+                      ? "Waiting for a sample…"
+                      : "Hardware metrics require the Windows app."}
+                </p>
+                {modelPanel}
+              </>
+            )}
+            {screen === "settings" && (
+              <>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const value = String(
+                      new FormData(e.currentTarget).get("name"),
+                    ).trim();
+                    localStorage.setItem("name", value);
+                    setName(value);
+                    navigate("home");
+                  }}
+                >
+                  <label>
+                    Display name
+                    <input
+                      name="name"
+                      defaultValue={name}
+                      maxLength={32}
+                      placeholder="Your name"
+                    />
+                  </label>
+                  <button className="primary">Save profile</button>
+                </form>
+                <h2>Local models</h2>
+                {modelPanel}
+              </>
+            )}
+          </section>
+        )}
+      </main>
+      {inspector && (
+        <section className="inspector">
+          <header>
+            <h2>Live activity</h2>
+            <button
+              onClick={() => setInspector(false)}
+              aria-label="Close activity"
+            >
+              {icon("close")}
+            </button>
+          </header>
+          {activity}
+        </section>
+      )}
+      <div className="dock">
+        <section className="composer">
+          {error && !modal && (
+            <button className="error" role="alert" onClick={() => setError("")}>
+              {error} ×
+            </button>
+          )}
+          <div className="modes">
+            <button
+              className={!plan ? "chosen" : ""}
+              onClick={() => setPlan(false)}
+            >
+              Ask
+            </button>
+            <button
+              className={plan ? "chosen" : ""}
+              onClick={() => setPlan(true)}
+            >
+              Plan
+            </button>
+            <button disabled title="Planned">
+              Act
+            </button>
+            <button disabled title="Planned">
+              Automate
+            </button>
+            <div className="drag" />
+            {["Plan my day", "Help me prioritize"].map((t) => (
+              <button
+                key={t}
+                onClick={() => {
+                  setPrompt(t);
+                  input.current?.focus();
+                }}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+          <div className="input">
+            <button disabled title="Attachments planned" aria-label="Attach">
+              {icon("attach")}
+            </button>
+            <textarea
+              ref={input}
+              aria-label="Message"
+              placeholder="Ask SAN AI a question or draft a plan…"
+              rows={1}
+              maxLength={2800}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Enter" &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault();
+                  submit();
+                }
+              }}
+            />
+            <button disabled={busy} onClick={() => setModal("models")}>
+              {model || "Models"}
+            </button>
+            <button
+              aria-label="Toggle conversation"
+              onClick={() =>
+                navigate(screen === "assistant" ? "home" : "assistant")
+              }
+            >
+              {icon("expand")}
+            </button>
+            <button disabled title="Voice planned" aria-label="Microphone">
+              {icon("mic")}
+            </button>
+            <button
+              className="primary"
+              aria-label={busy ? "Stop reply" : "Send"}
+              onClick={() => (busy ? api.stop().catch(fail) : submit())}
+            >
+              {busy ? "■" : icon("send")}
+            </button>
+          </div>
+        </section>
+      </div>
+      {modal && (
+        <Dialog
+          title={
+            modal === "commands"
+              ? "Quick command"
+              : modal === "new"
+                ? "Create task"
+                : modal === "models"
+                  ? "Local models"
+                  : label(modal)
+          }
+          close={() => setModal("")}
+        >
+          {modal === "commands" ? (
+            <>
+              <input
+                aria-label="Search commands"
+                placeholder="Find an action…"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && commands.length)
+                    navigate(commands[0][0]);
+                }}
+              />
+              {commands.map(([id, text]) => (
+                <button className="row" key={id} onClick={() => navigate(id)}>
+                  {text}
+                </button>
+              ))}
+              {!commands.length && <p>No matches</p>}
+            </>
+          ) : modal === "new" ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                change();
+              }}
+            >
+              <input
+                aria-label="Task title"
+                placeholder="What needs doing?"
+                required
+                maxLength={240}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+              <button className="primary" disabled={!title.trim()}>
+                Save task
+              </button>
+            </form>
+          ) : modal === "models" ? (
+            modelPanel
+          ) : (
+            <>
+              <p>{current?.[2]}.</p>
+              <p>
+                Planned for a later release. This build has no external
+                connections or script execution.
+              </p>
+            </>
+          )}
+          {error && <p role="alert">{error}</p>}
+        </Dialog>
+      )}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
