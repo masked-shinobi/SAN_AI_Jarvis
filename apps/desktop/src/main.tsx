@@ -4,7 +4,9 @@ import "@fontsource-variable/inter";
 import "@fontsource/jetbrains-mono/latin-400.css";
 import "./style.css";
 import * as api from "./bridge";
-import type { Task, Message, Metrics } from "./bridge";
+import { Assistant } from "./Assistant";
+import { useChats } from "./useChats";
+import type { Task, Metrics } from "./bridge";
 
 const pages = [
   ["home", "Command Centre"],
@@ -90,13 +92,29 @@ function App() {
     [status, setStatus] = useState(
       api.native ? "Checking Ollama…" : "Browser preview",
     );
-  const [thread, setThread] = useState<Message[]>([]),
-    [prompt, setPrompt] = useState(""),
-    [busy, setBusy] = useState(false),
-    [plan, setPlan] = useState(false);
-  const [inspector, setInspector] = useState(false);
-  const bottom = useRef<HTMLDivElement>(null),
-    input = useRef<HTMLTextAreaElement>(null);
+  const chats = useChats();
+  const {
+    busy,
+    active: { draft: prompt, plan },
+  } = chats;
+  const setPrompt = (draft: string) => chats.edit({ draft });
+  const setPlan = (plan: boolean) => chats.edit({ plan });
+  const [panel, setPanel] = useState(false);
+  const [live, setLive] = useState(() => window.innerWidth >= 1180);
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width:1180px)");
+    const resize = () => setLive(wide.matches);
+    wide.addEventListener("change", resize);
+    return () => wide.removeEventListener("change", resize);
+  }, []);
+  const inChat = screen === "assistant";
+  const inspector = inChat ? live : panel;
+  const setInspector = inChat ? setLive : setPanel;
+  const input = useRef<HTMLTextAreaElement>(null);
+  function focusComposer() {
+    setError("");
+    input.current?.focus();
+  }
   const openCount = tasks.filter((t) => !t.done).length;
   const say = (event: string) =>
     setEvents((old) =>
@@ -153,10 +171,6 @@ function App() {
       window.removeEventListener("keydown", key);
     };
   }, []);
-  useEffect(() => {
-    if (screen === "assistant")
-      bottom.current?.scrollIntoView({ block: "nearest" });
-  }, [thread, screen]);
   function navigate(key: string) {
     setModal("");
     setFilter("");
@@ -198,32 +212,15 @@ function App() {
       setModal("models");
       return;
     }
-    const next: Message[] = [
-      ...thread,
-      { role: "user", content: prompt.trim() },
-    ];
-    setBusy(true);
     setError("");
-    setPrompt("");
     setScreen("assistant");
     say("Started local reply · " + model);
-    let answer = "";
-    setThread([...next, { role: "assistant", content: "" }]);
     try {
-      await api.send(model, next, plan, (token) => {
-        answer += token;
-        setThread([...next, { role: "assistant", content: answer }]);
-      });
+      await chats.send(model);
       say("Reply received");
     } catch (e) {
-      if (!answer) {
-        setThread(thread);
-        setPrompt(next.at(-1)!.content);
-      }
       fail(e);
       say("Local reply interrupted");
-    } finally {
-      setBusy(false);
     }
   }
   const current = pages.find((p) => p[0] === modal);
@@ -316,7 +313,7 @@ function App() {
         <strong>
           <i /> SAN AI
         </strong>
-        <code>v0.1.0</code>
+        <code>v0.2.0</code>
         <span className="crumb">/　{label(screen)}</span>
         <button
           className="model"
@@ -437,7 +434,10 @@ function App() {
           </code>
         </footer>
       </aside>
-      <main key={screen} className={inspector ? "inspecting" : ""}>
+      <main
+        key={screen}
+        className={inChat ? "assistant" + (live ? " inspecting" : "") : ""}
+      >
         {screen === "home" ? (
           <>
             <section className="intro">
@@ -573,6 +573,27 @@ function App() {
               </div>
             </section>
           </>
+        ) : inChat ? (
+          <Assistant
+            chats={chats}
+            model={model}
+            status={status}
+            tasks={tasks}
+            focus={focusComposer}
+            models={() => setModal("models")}
+            forget={() => setModal("forget")}
+            save={(text) => {
+              setError("");
+              setTitle(
+                text
+                  .trim()
+                  .replace(/\s+/g, " ")
+                  .slice(0, 240)
+                  .replace(/[\uD800-\uDBFF]$/, ""),
+              );
+              setModal("new");
+            }}
+          />
         ) : (
           <section className="page">
             <header>
@@ -582,38 +603,7 @@ function App() {
                   Create task
                 </button>
               )}
-              {screen === "assistant" && (
-                <button
-                  className="action"
-                  disabled={busy}
-                  onClick={() => {
-                    setThread([]);
-                    setError("");
-                    setPrompt("");
-                  }}
-                >
-                  New chat
-                </button>
-              )}
             </header>
-            {screen === "assistant" && (
-              <>
-                <p>
-                  Session only · {plan ? "Draft a plan" : "Chat"} · Tools
-                  disabled
-                </p>
-                {!thread.length && !model && modelPanel}
-                <div aria-live="polite">
-                  {thread.map((m, i) => (
-                    <article className="message" key={i}>
-                      <label>{m.role === "user" ? "You" : "SAN AI"}</label>
-                      {m.content || "Thinking…"}
-                    </article>
-                  ))}
-                </div>
-                <div ref={bottom} />
-              </>
-            )}
             {screen === "tasks" && taskList}
             {screen === "logs" && (
               <>
@@ -674,9 +664,9 @@ function App() {
         )}
       </main>
       {inspector && (
-        <section className="inspector">
+        <section className={inChat ? "inspector live" : "inspector"}>
           <header>
-            <h2>Live activity</h2>
+            <h2>{inChat ? "Live Inspector" : "Live activity"}</h2>
             <button
               onClick={() => setInspector(false)}
               aria-label="Close activity"
@@ -685,6 +675,30 @@ function App() {
             </button>
           </header>
           {activity}
+          {inChat && (
+            <article className="hardware">
+              <h3>Hardware load</h3>
+              {stats ? (
+                <>
+                  <header>
+                    RAM{" "}
+                    <code>
+                      {gib(stats[0])} / {gib(stats[1])} GiB
+                    </code>
+                  </header>
+                  <meter aria-label="RAM use" value={stats[0]} max={stats[1]} />
+                  <header>
+                    CPU <code>{Math.round(stats[2])}%</code>
+                  </header>
+                  <meter aria-label="CPU use" value={stats[2]} max={100} />
+                </>
+              ) : (
+                <p>
+                  {api.native ? "Waiting for sample…" : "Desktop app required"}
+                </p>
+              )}
+            </article>
+          )}
         </section>
       )}
       <div className="dock">
@@ -717,6 +731,7 @@ function App() {
             {["Plan my day", "Help me prioritize"].map((t) => (
               <button
                 key={t}
+                disabled={!!prompt}
                 onClick={() => {
                   setPrompt(t);
                   input.current?.focus();
@@ -731,6 +746,9 @@ function App() {
               {icon("attach")}
             </button>
             <textarea
+              className={
+                prompt.includes("\n") || prompt.length > 75 ? "multiline" : ""
+              }
               ref={input}
               aria-label="Message"
               placeholder="Ask SAN AI a question or draft a plan…"
@@ -782,7 +800,9 @@ function App() {
                 ? "Create task"
                 : modal === "models"
                   ? "Local models"
-                  : label(modal)
+                  : modal === "forget"
+                    ? "Delete chat?"
+                    : label(modal)
           }
           close={() => setModal("")}
         >
@@ -804,6 +824,26 @@ function App() {
                 </button>
               ))}
               {!commands.length && <p>No matches</p>}
+            </>
+          ) : modal === "forget" ? (
+            <>
+              <p>
+                This removes the current conversation and its draft. Saved tasks
+                will stay on this device.
+              </p>
+              <button className="action" onClick={() => setModal("")}>
+                Cancel
+              </button>
+              <button
+                className="primary"
+                onClick={() => {
+                  chats.remove();
+                  setModal("");
+                  focusComposer();
+                }}
+              >
+                Delete chat
+              </button>
             </>
           ) : modal === "new" ? (
             <form

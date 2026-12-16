@@ -1,0 +1,238 @@
+main.assistant {
+  padding: 0;
+  display: grid;
+  grid-template-columns: clamp(190px, 18.75vw, 256px) minmax(0, 1fr);
+  overflow: hidden;
+}
+.sessions,
+.conversation,
+.feed,
+.history,
+.live .activity {
+  min-height: 0;
+  min-width: 0;
+}
+.sessions {
+  background: #0c1016;
+  border-right: 1px solid var(--line);
+  display: grid;
+  grid-template-rows: auto auto 1fr auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+}
+.sessions .primary {
+  min-height: 26px;
+  padding: 4px 9px;
+  font-size: 12px;
+}
+.sessions h2,
+.live h2 {
+  font-size: 14px;
+}
+.sessions input[type="search"] {
+  background: var(--card) url("/assets/search.svg") 10px center no-repeat;
+  border: 1px solid var(--line);
+  padding: 8px 8px 8px 32px;
+  font-size: 12px;
+}
+.sessions p {
+  font-size: 12px;
+  line-height: 17px;
+}
+.history,
+.feed,
+.live .activity {
+  overflow: auto;
+}
+.history button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  text-align: left;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  margin-bottom: 6px;
+  gap: 5px;
+}
+.history button[aria-current] {
+  background: var(--card);
+  border-color: #344257;
+}
+.history button[aria-current] code {
+  color: var(--teal);
+}
+.history span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.conversation {
+  position: relative;
+}
+.feed {
+  height: 100%;
+  padding: 20px;
+  overflow-anchor: none;
+}
+.feed > * {
+  max-width: 780px;
+  margin-inline: auto;
+}
+.session-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--layer);
+  padding: 12px;
+  flex-wrap: wrap;
+}
+.session-status .sphere {
+  width: 50px;
+}
+.session-status .sphere:before {
+  inset: 0;
+  box-shadow: none;
+}
+.session-status b {
+  margin-left: auto;
+  padding: 6px 10px;
+  text-transform: uppercase;
+  background: #063534;
+  color: var(--teal);
+  border-radius: 20px;
+  font: 11px var(--mono);
+}
+.welcome {
+  text-align: center;
+  padding: clamp(22px, 13vh, 140px) 0 0;
+  display: grid;
+  gap: 12px;
+}
+.welcome button {
+  font-size: 12px;
+  min-height: 32px;
+  margin: 4px auto;
+}
+.welcome > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+.welcome > div button {
+  margin-inline: 0;
+}
+.message {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.question,
+.reply > div:first-of-type {
+  white-space: pre-wrap;
+}
+.question {
+  margin: 18px 0 4px auto;
+  max-width: 84%;
+  width: fit-content;
+  background: #00325b;
+  border-color: transparent;
+  padding: 12px;
+}
+.sent {
+  display: block;
+  text-align: right;
+}
+.reply {
+  margin-top: 14px;
+}
+.reply header {
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.reply p {
+  color: #ffbe8d;
+  margin-top: 8px;
+}
+.reply-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.reply-actions button {
+  color: #c0d6f4;
+  background: var(--layer);
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.latest {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.live {
+  width: clamp(224px, 20.5vw, 280px);
+  padding: 12px;
+  display: grid;
+  gap: 12px;
+  grid-template-rows: auto minmax(60px, 1fr) auto;
+}
+.live .activity p {
+  background: var(--card);
+  padding: 10px;
+  margin-bottom: 6px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.hardware {
+  padding: 12px;
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.hardware h3 {
+  font-size: 11px;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+.hardware code {
+  color: var(--text);
+}
+.hardware meter {
+  width: 100%;
+  height: 8px;
+}
+.hardware meter::-webkit-meter-bar {
+  background: var(--bg);
+  border: 0;
+}
+.hardware meter::-webkit-meter-optimum-value {
+  background: var(--teal);
+}
+@media (min-width: 1180px) {
+  main.assistant.inspecting {
+    margin-right: clamp(224px, 20.5vw, 280px);
+  }
+}
+@media (max-width: 1020px) {
+  main.assistant {
+    grid-template-columns: 165px minmax(0, 1fr);
+  }
+  .sessions,
+  .feed {
+    padding: 8px;
+  }
+  .sessions header {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .sessions .primary {
+    padding: 4px;
+  }
+  .welcome {
+    padding-top: 24px;
+  }
+}

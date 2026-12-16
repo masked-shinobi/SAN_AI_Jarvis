@@ -2,7 +2,7 @@
 
 ## Boundaries in this build
 
-1. React owns the workspace, profile, selected model, session messages and a short activity list. It renders the approved Command Centre using local fonts and artwork. Settings use the WebView profile. A normal browser runs a separate preview with no native bridge.
+1. React owns the workspace, profile, selected model, session messages and a short activity list. It renders the approved Command Centre and the AI Assistant using local fonts and artwork. Chat drafts and transcripts are in memory only. Only the current prompt and up to four completed pairs from the same chat can reach the chat command. Interrupted turns never enter later requests. Task planning fills an editable draft. Converting an answer into a task uses the existing task form and requires a save. Settings use the WebView profile. A normal browser runs a separate preview with no native bridge.
 2. Tauri hosts a single maximized window. The webview can request title bar actions, tasks, model discovery, chat, cancellation and resource samples. No shell, general filesystem or HTTP plugin is exposed.
 3. The Rust library owns task validation, database queries and the loopback Ollama client. Only the desktop app opens the database. A mutex serializes the single SQLite connection. The first migration creates tasks and records its schema version in the same transaction. Unknown schema versions fail closed.
 4. A Rust allowlist filters local tags and rejects cloud metadata. Before sending text, Rust checks the selected model again. The client bypasses HTTP proxies, refuses redirects and offers no tools. The model server is a trusted local dependency. The app does not control other clients or independently verify Ollama's configuration.
@@ -26,4 +26,4 @@ The app samples system memory and CPU every five seconds while visible. The firs
 1. Launch with Ollama stopped. Confirm a readable offline state and usable tasks. Create an item, close the app, reopen it and complete the same item.
 2. Start Ollama and refresh models. Confirm that cloud-only tags are absent. Ask a question using Gemma, then switch to Qwen and request a short plan. Stop a long reply and verify that the next prompt succeeds. No plan should trigger an action.
 3. Inspect CPU and RAM after two samples. Check the window buttons, Ctrl+K, sidebar, inspector, keyboard focus, local display name and Eco mode. Check 1366 × 768 and smaller effective sizes under Windows scaling.
-4. Verify that closing the window clears chat and activity while retaining tasks. Capture resource measurements without saving user text or credentials.
+4. Start a second chat, search for the first and restore its draft. Try planning open tasks and cancel a suggested task before saving a different title. Verify that closing the window clears chat and activity while retaining tasks. Capture resource measurements without saving user text or credentials.
