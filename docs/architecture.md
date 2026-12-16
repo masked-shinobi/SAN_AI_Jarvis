@@ -1,0 +1,29 @@
+# Desktop foundation
+
+## Boundaries in this build
+
+1. React owns the workspace, profile, selected model, session messages and a short activity list. It renders the approved Command Centre using local fonts and artwork. Settings use the WebView profile. A normal browser runs a separate preview with no native bridge.
+2. Tauri hosts a single maximized window. The webview can request title bar actions, tasks, model discovery, chat, cancellation and resource samples. No shell, general filesystem or HTTP plugin is exposed.
+3. The Rust library owns task validation, database queries and the loopback Ollama client. Only the desktop app opens the database. A mutex serializes the single SQLite connection. The first migration creates tasks and records its schema version in the same transaction. Unknown schema versions fail closed.
+4. A Rust allowlist filters local tags and rejects cloud metadata. Before sending text, Rust checks the selected model again. The client bypasses HTTP proxies, refuses redirects and offers no tools. The model server is a trusted local dependency. The app does not control other clients or independently verify Ollama's configuration.
+
+## Target and limits
+
+The baseline is an x64 mobile Intel CPU with 16 GB shared RAM and integrated graphics. No dedicated GPU is required. The app permits one generation at a time, sends at most nine recent messages, requests a 4096-token context and limits output to 512 tokens. Qwen thinking is disabled. Model discovery has a five-second timeout and generation has a 120-second timeout. Stop drops the response stream. Ollama controls actual model residency and receives a two-minute keep-alive request. A model switch can temporarily leave multiple models resident.
+
+The app samples system memory and CPU every five seconds while visible. The first CPU reading can be provisional. The dashboard uses a single rotating image and respects reduced motion. Eco stops rotation. Measure memory, startup, CPU and frame pacing on the target laptop before changing the defaults.
+
+## Future execution boundaries
+
+- Extract a user-session background agent only when scheduling is introduced. Use authenticated per-user local IPC and a single database owner. A UI disconnect must not cancel an independently approved scheduled job.
+- Extend the schema by forward migrations for conversations and memory with explicit retention, workflows and versioned steps, schedules, runs, approval records, integrations, skills, checkpoints and redacted audit events. Keep tokens in Windows Credential Manager. Never store credentials in task text or logs.
+- Model output can propose a typed action. Rust checks the input schema, tool identity, current scope, resource limits and approvals before execution. Require review of generated scripts, messages and external writes. A changed payload invalidates approval. A global stop must block new work and request cancellation of running jobs.
+- Store a unique job occurrence before execution. At sign-in or resume, apply a configurable skip, latest-only or bounded catch-up policy. Reconcile uncertain writes with the external system before retrying. Stop on ambiguous results. No execution occurs while powered off.
+- Keep MCP, Gmail, Notion, Calendar, voice and optional workers separate. The first real connector should be read-only. WhatsApp depends on an authorized supported interface. No paid service may be essential to the desktop core.
+
+## Checklist for a Windows preview
+
+1. Launch with Ollama stopped. Confirm a readable offline state and usable tasks. Create an item, close the app, reopen it and complete the same item.
+2. Start Ollama and refresh models. Confirm that cloud-only tags are absent. Ask a question using Gemma, then switch to Qwen and request a short plan. Stop a long reply and verify that the next prompt succeeds. No plan should trigger an action.
+3. Inspect CPU and RAM after two samples. Check the window buttons, Ctrl+K, sidebar, inspector, keyboard focus, local display name and Eco mode. Check 1366 × 768 and smaller effective sizes under Windows scaling.
+4. Verify that closing the window clears chat and activity while retaining tasks. Capture resource measurements without saving user text or credentials.
