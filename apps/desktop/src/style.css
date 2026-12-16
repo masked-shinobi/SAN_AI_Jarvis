@@ -120,8 +120,12 @@ i {
 }
 .app {
   --side: 240px;
+  --clearance: 110px;
   display: grid;
-  grid-template: 36px minmax(0, 1fr) 110px / var(--side) minmax(0, 1fr);
+  grid-template: 36px minmax(0, 1fr) var(--clearance) / var(--side) minmax(
+      0,
+      1fr
+    );
   height: 100dvh;
   background: var(--bg);
   transition: grid-template-columns 0.2s;
@@ -319,7 +323,7 @@ main {
   position: absolute;
   right: 0;
   top: 36px;
-  bottom: 110px;
+  bottom: var(--clearance);
   width: 280px;
   overflow: auto;
   background: var(--layer);
@@ -583,6 +587,12 @@ button.sphere:hover:not(:disabled) {
   line-height: 20px;
   border-radius: 6px;
 }
+.app:has(.input .multiline) {
+  --clearance: 170px;
+}
+.input textarea.multiline {
+  height: 92px;
+}
 textarea::placeholder {
   color: var(--muted);
 }
@@ -622,19 +632,6 @@ input[type="checkbox"] {
   accent-color: var(--blue);
   width: 16px;
   height: 16px;
-}
-.message {
-  margin: 12px 0;
-  white-space: pre-wrap;
-  line-height: 1.65;
-  overflow-wrap: anywhere;
-}
-.message:nth-child(odd) {
-  background: var(--layer);
-}
-.message label {
-  margin-bottom: 8px;
-  color: var(--teal);
 }
 dialog {
   width: min(480px, 90vw);
