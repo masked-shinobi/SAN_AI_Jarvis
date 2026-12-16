@@ -1,3 +1,4 @@
+pub mod memory;
 pub mod ollama;
 use rusqlite::{params, Connection};
 use serde::Serialize;
@@ -9,6 +10,15 @@ pub struct Task {
     id: i64,
     title: String,
     done: bool,
+    pinned: bool,
+}
+
+fn valid_title(title: &str) -> Result<&str, &'static str> {
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > 240 || title.contains('\0') {
+        return Err("Use a title between 1 and 240 characters.");
+    }
+    Ok(title)
 }
 
 impl Tasks {
@@ -21,6 +31,8 @@ impl Tasks {
             1 => (),
             _ => return Err(rusqlite::Error::InvalidQuery),
         }
+        db.pragma_update(None, "foreign_keys", true)?;
+        db.execute_batch(include_str!("../../../migrations/002_memory.sql"))?;
         Ok(Self(Mutex::new(db)))
     }
     fn db(&self) -> Result<std::sync::MutexGuard<'_, Connection>, &'static str> {
@@ -32,7 +44,11 @@ impl Tasks {
         let db = self.db()?;
         let msg = "Could not read your local tasks.";
         let mut query = db
-            .prepare("SELECT id,title,done FROM tasks ORDER BY done,id DESC")
+            .prepare(
+                "SELECT id,title,done,task_id IS NOT NULL AS pinned
+                  FROM tasks LEFT JOIN pinned_tasks ON id=task_id
+                  ORDER BY done,pinned DESC,id DESC",
+            )
             .map_err(|_| msg)?;
         let rows = query
             .query_map([], |row| {
@@ -40,20 +56,38 @@ impl Tasks {
                     id: row.get(0)?,
                     title: row.get(1)?,
                     done: row.get(2)?,
+                    pinned: row.get(3)?,
                 })
             })
             .map_err(|_| msg)?;
         rows.collect::<Result<_, _>>().map_err(|_| msg)
     }
     pub fn add(&self, title: &str) -> Result<(), &'static str> {
-        let title = title.trim();
-        if title.is_empty() || title.chars().count() > 240 || title.contains('\0') {
-            return Err("Use a title between 1 and 240 characters.");
-        }
+        let title = valid_title(title)?;
         self.db()?
             .execute("INSERT INTO tasks(title) VALUES (?)", [title])
             .map_err(|_| "Could not save the task.")?;
         Ok(())
+    }
+    pub fn edit_task(&self, id: i64, title: &str, pinned: bool) -> Result<(), &'static str> {
+        let title = valid_title(title)?;
+        let msg = "Could not update this task.";
+        let mut db = self.db()?;
+        let tx = db.transaction().map_err(|_| msg)?;
+        if tx
+            .execute("UPDATE tasks SET title=? WHERE id=?", params![title, id])
+            .map_err(|_| msg)?
+            != 1
+        {
+            return Err(msg);
+        }
+        let sql = if pinned {
+            "INSERT OR IGNORE INTO pinned_tasks(task_id) VALUES (?)"
+        } else {
+            "DELETE FROM pinned_tasks WHERE task_id=?"
+        };
+        tx.execute(sql, [id]).map_err(|_| msg)?;
+        tx.commit().map_err(|_| msg)
     }
     pub fn set_done(&self, id: i64, done: bool) -> Result<(), &'static str> {
         match self

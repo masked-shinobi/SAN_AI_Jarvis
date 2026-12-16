@@ -63,6 +63,7 @@ type Props = {
   tasks: Task[];
   focus: () => void;
   models: () => void;
+  archive: () => void;
   forget: () => void;
   save: (text: string) => void;
 };
@@ -73,6 +74,7 @@ export function Assistant({
   tasks,
   focus,
   models,
+  archive,
   forget,
   save,
 }: Props) {
@@ -122,9 +124,9 @@ export function Assistant({
   const selected: string[] = [];
   let length = 0;
   for (const task of openTasks.slice(0, 10)) {
-    length += task.title.length + 3;
+    length += task.title.length + 14;
     if (length > 2700) break;
-    selected.push("- " + task.title);
+    selected.push((task.pinned ? "- [Priority] " : "- ") + task.title);
   }
   const count = selected.length;
   return (
@@ -164,7 +166,16 @@ export function Assistant({
           ))}
           {!visible.length && <p>No matching chats</p>}
         </div>
-        <p>Chats clear when you close SAN AI.</p>
+        <div className="save-copy">
+          <p>Only saved copies survive restart.</p>
+          <button
+            className="action"
+            disabled={busy || !active.turns.some((t) => t.state === "complete")}
+            onClick={archive}
+          >
+            Save chat
+          </button>
+        </div>
         <button
           className="action"
           disabled={busy || (!active.turns.length && !active.draft)}

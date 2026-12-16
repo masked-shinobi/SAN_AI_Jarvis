@@ -2,14 +2,22 @@ import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 export const native = isTauri();
-export type Task = { id: number; title: string; done: boolean };
+export type Task = {
+  id: number;
+  title: string;
+  done: boolean;
+  pinned?: boolean;
+};
 export type Message = { role: "user" | "assistant"; content: string };
 export type Metrics = [number, number, number];
 const previewKey = "san-preview-tasks";
 export async function tasks(): Promise<Task[]> {
   if (native) return invoke("list_tasks");
   return (JSON.parse(localStorage.getItem(previewKey) || "[]") as Task[]).sort(
-    (a, b) => Number(a.done) - Number(b.done) || b.id - a.id,
+    (a, b) =>
+      Number(a.done) - Number(b.done) ||
+      Number(!!b.pinned) - Number(!!a.pinned) ||
+      b.id - a.id,
   );
 }
 export async function add(title: string) {
@@ -55,4 +63,69 @@ export function send(
   )
     messages.splice(0, 2);
   return invoke("chat", { model, messages, plan, reply });
+}
+
+export async function editTask(id: number, title: string, pinned: boolean) {
+  if (native) return invoke("edit_task", { id, title, pinned });
+  localStorage.setItem(
+    previewKey,
+    JSON.stringify(
+      (await tasks()).map((t) => (t.id === id ? { ...t, title, pinned } : t)),
+    ),
+  );
+}
+
+export type SavedTurn = {
+  question: string;
+  answer: string;
+  model: string;
+  time: string;
+  plan: boolean;
+};
+export type Entry = {
+  id: number;
+  title: string;
+  chat: boolean;
+  created: string;
+};
+const previewMemory = "san-preview-memory";
+const previewItems = () =>
+  JSON.parse(localStorage.getItem(previewMemory) || "[]") as (Entry & {
+    turns: SavedTurn[] | null;
+  })[];
+export async function listMemories(): Promise<Entry[]> {
+  if (native) return invoke("list_memories");
+  return previewItems().map(({ id, title, chat, created }) => ({
+    id,
+    title,
+    chat,
+    created,
+  }));
+}
+export async function saveMemory(title: string, turns: SavedTurn[] | null) {
+  if (native) return invoke("save_memory", { title, turns });
+  const entry = {
+    id: Date.now(),
+    title,
+    chat: !!turns,
+    turns,
+    created: new Date().toISOString(),
+  };
+  localStorage.setItem(
+    previewMemory,
+    JSON.stringify([entry, ...previewItems()]),
+  );
+}
+export async function readChat(id: number): Promise<SavedTurn[]> {
+  if (native) return invoke("read_chat", { id });
+  const turns = previewItems().find((e) => e.id === id)?.turns;
+  if (!turns) throw new Error("Missing transcript");
+  return turns;
+}
+export async function deleteMemory(id: number) {
+  if (native) return invoke("delete_memory", { id });
+  localStorage.setItem(
+    previewMemory,
+    JSON.stringify(previewItems().filter((e) => e.id !== id)),
+  );
 }
