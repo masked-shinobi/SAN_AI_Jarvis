@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use san_core::{
+    memory::{Entry, SavedTurn},
     ollama::{Message, Ollama},
     Task, Tasks,
 };
@@ -19,6 +20,36 @@ fn add_task(tasks: State<Tasks>, title: String) -> Result<(), &'static str> {
 #[tauri::command]
 fn set_done(tasks: State<Tasks>, id: i64, done: bool) -> Result<(), &'static str> {
     tasks.set_done(id, done)
+}
+
+#[tauri::command]
+fn edit_task(
+    tasks: State<Tasks>,
+    id: i64,
+    title: String,
+    pinned: bool,
+) -> Result<(), &'static str> {
+    tasks.edit_task(id, &title, pinned)
+}
+#[tauri::command]
+fn save_memory(
+    tasks: State<Tasks>,
+    title: String,
+    turns: Option<Vec<SavedTurn>>,
+) -> Result<(), &'static str> {
+    tasks.save_memory(&title, turns)
+}
+#[tauri::command]
+fn list_memories(tasks: State<Tasks>) -> Result<Vec<Entry>, &'static str> {
+    tasks.memories()
+}
+#[tauri::command]
+fn read_chat(tasks: State<Tasks>, id: i64) -> Result<Vec<SavedTurn>, &'static str> {
+    tasks.read_chat(id)
+}
+#[tauri::command]
+fn delete_memory(tasks: State<Tasks>, id: i64) -> Result<(), &'static str> {
+    tasks.delete_memory(id)
 }
 
 #[tauri::command]
@@ -67,7 +98,18 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            list_tasks, add_task, set_done, models, chat, stop, metrics
+            list_tasks,
+            add_task,
+            set_done,
+            edit_task,
+            save_memory,
+            list_memories,
+            read_chat,
+            delete_memory,
+            models,
+            chat,
+            stop,
+            metrics
         ])
         .run(tauri::generate_context!())
         .expect("SAN AI could not start");

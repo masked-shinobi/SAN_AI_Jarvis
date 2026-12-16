@@ -131,6 +131,26 @@ async function assistantFixture(page: Page) {
             tasks.push({ id: 3, title: args.title, done: false });
             return;
           }
+          const copies = JSON.parse(
+            localStorage.getItem("test-copies") || "[]",
+          );
+          if (cmd === "save_memory") {
+            copies.push({
+              id: 1,
+              title: args.title,
+              created: new Date().toISOString(),
+              chat: true,
+              turns: args.turns,
+            });
+            localStorage.setItem("test-copies", JSON.stringify(copies));
+            return;
+          }
+          if (cmd === "list_memories") return copies;
+          if (cmd === "read_chat") return copies[0].turns;
+          if (cmd === "delete_memory") {
+            localStorage.setItem("test-copies", "[]");
+            return;
+          }
           if (cmd === "stop") {
             cancel();
             return;
@@ -276,4 +296,113 @@ test("Assistant fits the target display and closes inspector on narrow resize", 
     expect(area!.y + area!.height).toBeLessThanOrEqual(chat!.y);
     expect(chat!.y + chat!.height).toBeLessThanOrEqual(height);
   }
+});
+
+test("Only explicit copies persist, without drafts or interrupted replies", async ({
+  page,
+}) => {
+  await assistantFixture(page);
+  await ask(page, "Stop me");
+  await page.getByLabel("Stop reply").click();
+  await expect(page.getByText("Save chat", { exact: true })).toBeDisabled();
+  await ask(page, "Keep this");
+  await page.getByLabel("Message").fill("Unsaved text");
+  await page.getByText("Save chat", { exact: true }).click();
+  await expect(page.getByLabel("Chat name")).toHaveValue("Keep this");
+  await page.keyboard.press("Escape");
+  expect(
+    await page.evaluate(() => localStorage.getItem("test-copies")),
+  ).toBeNull();
+  await page.getByText("Save chat", { exact: true }).click();
+  await page.getByLabel("Chat name").fill("Review ideas");
+  await page.getByText("Save copy").click();
+  await expect(page.locator(".saved")).toContainText("Review ideas");
+  const saved = await page.evaluate(() => localStorage.getItem("test-copies"));
+  expect(saved).not.toMatch(/Unsaved text|Partial reply|Stop me/);
+  await page.reload();
+  await page.getByLabel("Memory Centre", { exact: true }).click();
+  await page.getByText("Review chat").click();
+  await expect(page.getByLabel("Saved conversation")).toContainText(
+    "Keep this",
+  );
+  await page.getByText("Continue chat").click();
+  await expect(page.locator(".reply")).toHaveCount(1);
+  expect(await page.evaluate(() => (window as any).requests)).toEqual([]);
+  await ask(page, "Next question");
+  expect(await page.evaluate(() => (window as any).requests[0])).toEqual([
+    { role: "user", content: "Keep this" },
+    { role: "assistant", content: "Private answer" },
+    { role: "user", content: "Next question" },
+  ]);
+  await page.getByLabel("Memory Centre", { exact: true }).click();
+  await page.getByText("Delete", { exact: true }).click();
+  await page.getByText("Confirm delete").click();
+  await expect(page.locator(".saved")).toHaveCount(0);
+  await page.getByRole("button", { name: "AI Assistant", exact: true }).click();
+  await expect(page.locator(".reply")).toHaveCount(2);
+});
+
+test("Notes are local and appended to an existing draft only on request", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("Memory Centre", { exact: true }).click();
+  await page.getByLabel("New memory").fill("Use short bullet points");
+  await page.getByText("Save note").click();
+  await expect(page.locator(".saved")).toHaveCount(1);
+  await page.reload();
+  await page.getByLabel("Memory Centre", { exact: true }).click();
+  await page.getByLabel("Search notes and chat names").fill("missing");
+  await expect(page.getByText("No matches.")).toBeVisible();
+  await page.getByLabel("Search notes and chat names").fill("BULLET");
+  await expect(page.locator(".saved")).toHaveCount(1);
+  await page.getByLabel("Message").fill("Draft");
+  await page.getByText("Add to draft").click();
+  await expect(page.getByLabel("Message")).toHaveValue(
+    "Draft\n\nUse short bullet points",
+  );
+  await expect(page.locator(".message")).toHaveCount(0);
+  await page.getByLabel("Memory Centre", { exact: true }).click();
+  await page.getByText("Delete", { exact: true }).click();
+  await page.getByText("Cancel").click();
+  await expect(page.locator(".saved")).toHaveCount(1);
+  await page.getByText("Delete", { exact: true }).click();
+  await page.getByText("Confirm delete").click();
+  await expect(page.locator(".saved")).toHaveCount(0);
+  await page.reload();
+  await page.getByLabel("Memory Centre", { exact: true }).click();
+  await expect(page.getByText(/Save a note here/)).toBeVisible();
+});
+
+test("Task edits, priority and filters survive using an older task list", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "san-preview-tasks",
+      JSON.stringify([
+        { id: 1, title: "Older", done: false },
+        { id: 2, title: "Recent", done: false },
+      ]),
+    ),
+  );
+  await page.reload();
+  await page.getByLabel("Tasks", { exact: true }).click();
+  await page.getByLabel("Edit Older").click();
+  await page.getByLabel("Task title").fill("Today");
+  await page.getByLabel("Pin to top").check();
+  await page.getByText("Save task").click();
+  await expect(page.locator(".task-item").first()).toContainText("Today");
+  await page.reload();
+  await page.getByLabel("Tasks", { exact: true }).click();
+  await page.getByRole("button", { name: "Pinned", exact: true }).click();
+  await expect(page.locator(".task-item")).toHaveCount(1);
+  await page.getByRole("checkbox", { name: "Today" }).check();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.locator(".task-item")).toContainText("Today");
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.locator(".task-item")).toContainText("Recent");
+  await page.getByLabel("Search tasks").fill("Today");
+  await expect(page.getByText("No matching tasks.")).toBeVisible();
 });

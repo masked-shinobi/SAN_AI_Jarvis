@@ -45,6 +45,15 @@ export function useChats() {
     );
     setActive(target);
   }
+  function restore(turns: api.SavedTurn[]) {
+    if (busy || !turns.length) return;
+    setOthers(sessions.filter((s) => s.turns.length || s.draft.trim()));
+    setActive({
+      ...blank(++serial.current),
+      plan: turns.at(-1)!.plan,
+      turns: turns.map((t) => ({ ...t, state: "complete" })),
+    });
+  }
   function remove() {
     if (busy) return;
     setActive(others[0] ?? blank(++serial.current));
@@ -98,6 +107,6 @@ export function useChats() {
       settled = true;
     }
   }
-  return { active, sessions, busy, edit, open, remove, send };
+  return { active, sessions, busy, edit, open, remove, restore, send };
 }
 export type Chats = ReturnType<typeof useChats>;

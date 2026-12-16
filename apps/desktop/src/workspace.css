@@ -1,0 +1,129 @@
+.page {
+  grid-template-columns: minmax(0, 1fr);
+}
+.filters,
+.filters div,
+.task-item,
+.delete-confirm,
+.pin-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.filters {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.filters input[type="search"] {
+  flex: 1 1 200px;
+  min-width: 0;
+  background: var(--layer) url("/assets/search.svg") 12px center no-repeat;
+  padding-left: 36px;
+}
+.filters div {
+  background: var(--layer);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 4px;
+  gap: 2px;
+}
+.filters button {
+  padding: 7px 12px;
+  color: var(--muted);
+}
+.filters button[aria-pressed="true"] {
+  background: #10385c;
+  color: #d5eaff;
+}
+.task-item {
+  border-bottom: 1px solid var(--line);
+  padding-right: 12px;
+  background: var(--layer);
+}
+.task-item:first-child {
+  border-radius: 10px 10px 0 0;
+}
+.task-item:last-child {
+  border-radius: 0 0 10px 10px;
+}
+.task-item label {
+  border: 0;
+  flex: 1;
+  min-width: 0;
+  background: none;
+}
+.task-item input {
+  flex-shrink: 0;
+}
+.task-item code,
+.saved header code,
+.note-editor header code {
+  color: var(--teal);
+}
+.task-item button,
+.saved header button {
+  color: var(--muted);
+}
+form label.pin-option {
+  display: flex;
+}
+.note-editor,
+.saved {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--layer);
+}
+.note-editor textarea {
+  resize: vertical;
+  padding: 12px;
+  border: 1px solid #344257;
+  background: var(--bg);
+  border-radius: 8px;
+  line-height: 1.5;
+  width: 100%;
+}
+.saved > button {
+  justify-self: start;
+}
+.entry-title,
+.review p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.review {
+  max-height: 35vh;
+  overflow: auto;
+  background: var(--bg);
+  padding: 12px;
+  border-radius: 8px;
+}
+.review p {
+  margin: 5px 0 16px;
+  color: var(--text);
+}
+.delete-confirm {
+  flex-wrap: wrap;
+}
+.delete-confirm p {
+  width: 100%;
+  color: #ffbf9d;
+}
+.save-copy {
+  display: grid;
+  gap: 8px;
+}
+.sessions {
+  overflow: auto;
+}
+@media (max-height: 610px) {
+  .sessions {
+    gap: 6px;
+    grid-template-rows: auto auto minmax(62px, 1fr) auto auto;
+  }
+  .sessions .action {
+    min-height: 28px;
+    padding: 5px;
+  }
+}

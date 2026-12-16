@@ -4,6 +4,7 @@ import "@fontsource-variable/inter";
 import "@fontsource/jetbrains-mono/latin-400.css";
 import "./style.css";
 import * as api from "./bridge";
+import { TaskList, MemoryCentre } from "./Workspace";
 import { Assistant } from "./Assistant";
 import { useChats } from "./useChats";
 import type { Task, Metrics } from "./bridge";
@@ -27,7 +28,7 @@ const pages = [
     "Skills & Scripts",
     "Script review, version history and controlled runs",
   ],
-  ["memory", "Memory Centre", "Search, review and clear long-term memories"],
+  ["memory", "Memory Centre"],
   ["logs", "Activity & Logs"],
   ["monitor", "System Monitor"],
   ["settings", "Settings"],
@@ -84,6 +85,10 @@ function App() {
   const [tasks, setTasks] = useState<Task[]>([]),
     [title, setTitle] = useState(""),
     [error, setError] = useState("");
+  const [editing, setEditing] = useState<Task>();
+  const [pinned, setPinned] = useState(false);
+  const [copyName, setCopyName] = useState("");
+  const [saving, setSaving] = useState(false);
   const [stats, setStats] = useState<Metrics>(),
     [time, setTime] = useState(new Date());
   const [events, setEvents] = useState<string[]>([]);
@@ -175,6 +180,8 @@ function App() {
     setModal("");
     setFilter("");
     if (key === "new") {
+      setEditing(undefined);
+      setError("");
       setTitle("");
       setModal("new");
       return;
@@ -190,7 +197,9 @@ function App() {
     if (!task && !title.trim()) return;
     try {
       if (task) await api.toggle(task);
+      else if (editing) await api.editTask(editing.id, title.trim(), pinned);
       else await api.add(title.trim());
+      setEditing(undefined);
       setModal("");
       setTitle("");
       setError("");
@@ -252,24 +261,30 @@ function App() {
       )}
     </div>
   );
-  const taskList = (
-    <section className="list">
-      {tasks.length === 0 ? (
-        <p>Use Create task to add your first item.</p>
-      ) : (
-        tasks.map((t) => (
-          <label key={t.id}>
-            <input
-              type="checkbox"
-              checked={t.done}
-              onChange={() => change(t)}
-            />
-            <span>{t.title}</span>
-          </label>
-        ))
-      )}
-    </section>
-  );
+  async function archive() {
+    if (!copyName.trim() || saving || busy) return;
+    const turns = chats.active.turns
+      .filter((t) => t.state === "complete")
+      .map(({ question, answer, time, model, plan }) => ({
+        question,
+        answer,
+        time,
+        model,
+        plan,
+      }));
+    setSaving(true);
+    try {
+      await api.saveMemory(copyName.trim(), turns);
+      setError("");
+      say("Chat copy saved locally");
+      setModal("");
+      setScreen("memory");
+    } catch (e) {
+      fail(e);
+    } finally {
+      setSaving(false);
+    }
+  }
   const modelPanel = (
     <>
       <p>
@@ -313,7 +328,7 @@ function App() {
         <strong>
           <i /> SAN AI
         </strong>
-        <code>v0.2.0</code>
+        <code>v0.3.0</code>
         <span className="crumb">/　{label(screen)}</span>
         <button
           className="model"
@@ -581,8 +596,20 @@ function App() {
             tasks={tasks}
             focus={focusComposer}
             models={() => setModal("models")}
+            archive={() => {
+              setCopyName(
+                chats.active.turns
+                  .find((t) => t.state === "complete")!
+                  .question.replace(/\s+/g, " ")
+                  .slice(0, 80)
+                  .replace(/[\uD800-\uDBFF]$/, ""),
+              );
+              setError("");
+              setModal("archive");
+            }}
             forget={() => setModal("forget")}
             save={(text) => {
+              setEditing(undefined);
               setError("");
               setTitle(
                 text
@@ -604,7 +631,29 @@ function App() {
                 </button>
               )}
             </header>
-            {screen === "tasks" && taskList}
+            {screen === "tasks" && (
+              <TaskList
+                tasks={tasks}
+                toggle={change}
+                edit={(task) => {
+                  setEditing(task);
+                  setPinned(!!task.pinned);
+                  setTitle(task.title);
+                  setError("");
+                  setModal("new");
+                }}
+              />
+            )}
+            {screen === "memory" && (
+              <MemoryCentre
+                chats={chats}
+                assistant={() => {
+                  setError("");
+                  navigate("assistant");
+                }}
+                say={say}
+              />
+            )}
             {screen === "logs" && (
               <>
                 <p>
@@ -797,12 +846,16 @@ function App() {
             modal === "commands"
               ? "Quick command"
               : modal === "new"
-                ? "Create task"
-                : modal === "models"
-                  ? "Local models"
-                  : modal === "forget"
-                    ? "Delete chat?"
-                    : label(modal)
+                ? editing
+                  ? "Edit task"
+                  : "Create task"
+                : modal === "archive"
+                  ? "Save a chat copy"
+                  : modal === "models"
+                    ? "Local models"
+                    : modal === "forget"
+                      ? "Delete chat?"
+                      : label(modal)
           }
           close={() => setModal("")}
         >
@@ -825,11 +878,37 @@ function App() {
               ))}
               {!commands.length && <p>No matches</p>}
             </>
+          ) : modal === "archive" ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void archive();
+              }}
+            >
+              <p>
+                Save completed exchanges in Memory Centre until you delete the
+                copy. Drafts, interrupted replies and future messages stay out
+                of this copy.
+              </p>
+              <p>Stored unencrypted on this device. Avoid saving secrets.</p>
+              <label>
+                Chat name
+                <input
+                  required
+                  maxLength={120}
+                  value={copyName}
+                  onChange={(e) => setCopyName(e.target.value)}
+                />
+              </label>
+              <button className="primary" disabled={saving || !copyName.trim()}>
+                Save copy
+              </button>
+            </form>
           ) : modal === "forget" ? (
             <>
               <p>
-                This removes the current conversation and its draft. Saved tasks
-                will stay on this device.
+                This removes the current session and draft. Saved copies in
+                Memory Centre and tasks will remain.
               </p>
               <button className="action" onClick={() => setModal("")}>
                 Cancel
@@ -860,6 +939,16 @@ function App() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
+              {editing && (
+                <label className="pin-option">
+                  <input
+                    type="checkbox"
+                    checked={pinned}
+                    onChange={(e) => setPinned(e.target.checked)}
+                  />
+                  Pin to top of open tasks
+                </label>
+              )}
               <button className="primary" disabled={!title.trim()}>
                 Save task
               </button>
