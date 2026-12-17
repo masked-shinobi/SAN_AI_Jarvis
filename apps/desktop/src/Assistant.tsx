@@ -212,7 +212,7 @@ export function Assistant({
                     ? "Local assistant ready"
                     : status}
               </h3>
-              <code>{model || "No model selected"} · Tools off</code>
+              <code>{model || "No model selected"} · No automatic tools</code>
             </div>
             <b>{active.plan ? "Plan" : "Ask"} mode</b>
           </article>

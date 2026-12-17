@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent;
+mod documents;
 use san_core::{
     memory::{Entry, SavedTurn},
     ollama::{Message, Ollama},
@@ -100,10 +101,16 @@ fn main() {
             std::fs::create_dir_all(&path)?;
             app.manage(Tasks::open(&path.join("san.sqlite3"))?);
             app.manage(Ollama::new()?);
+            app.manage(san_core::documents::Documents::default());
             app.manage(Mutex::new(System::new()));
             agent::start(app)
         })
         .invoke_handler(tauri::generate_handler![
+            documents::connect_documents,
+            documents::disconnect_documents,
+            documents::choose_document,
+            documents::read_document_once,
+            documents::clear_document,
             agent::hide_to_tray,
             agent::startup,
             agent::schedule_board,

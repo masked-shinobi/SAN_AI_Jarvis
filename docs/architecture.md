@@ -14,6 +14,14 @@ The baseline is an x64 mobile Intel CPU with 16 GB shared RAM and integrated gra
 
 The app samples system memory and CPU every five seconds while visible. The first CPU reading can be provisional. The dashboard uses a single rotating image and respects reduced motion. Eco stops rotation. Measure memory, startup, CPU and frame pacing on the target laptop before changing the defaults.
 
+## Local document connector
+
+The Rust MCP SDK (`rmcp`) runs a client and a built-in server over a private, in-process duplex stream. Connect initializes the session and checks that the tool list contains exactly the expected read-only tool. No process launcher, HTTP listener, external tool configuration, folder permission or model tool call is exposed.
+
+The Windows picker supplies the path on the native side. The connector accepts regular TXT, MD, CSV and ICS files. It rejects UNC paths, mapped network drives and final reparse points. A read-only file handle fixes the selection. Only its display name, size and selection ID reach the UI before approval. Selection is separate from granting the tool access. The approved handle moves into a single-use slot for the current MCP request. Calls with extra arguments, stale IDs or no grant fail. The content can change between selection and reading. The reader checks the size again, accepts UTF-8 with an optional byte order mark and rejects NUL characters. The client bounds connection and tool requests to eight seconds each.
+
+Disconnect and normal page navigation release the session. SAN AI does not persist the path, permission or preview. Session events omit document names and content. The Windows file picker can have its own history. The preview is a read-only text field. No document markup is evaluated. The user can add reviewed text to a draft, which then follows ordinary chat retention rules. Quoted instructions may still influence a model reply. They cannot execute tools.
+
 ## Local scheduler
 
 One Windows process owns the tray, window, worker thread and database. The single-instance plugin restores the window on a second launch. Tray mode retains the WebView and any open session in memory. A private Rust channel wakes the worker after schedule changes. It sleeps indefinitely without an enabled timed schedule. Otherwise it checks local calendar minutes every 20 seconds. An event tells the UI to refresh. Window focus also refreshes the board.
@@ -30,7 +38,7 @@ Windows sign-in startup defaults to off. Only the explicit setting registers the
 - Extend the schema by forward migrations for workflows and versioned steps, integrations, skills, checkpoints and redacted audit events. Keep tokens in Windows Credential Manager. Never store credentials in task text or logs.
 - Model output can propose a typed action. Rust checks the input schema, tool identity, current scope, resource limits and approvals before execution. Require review of generated scripts, messages and external writes. A changed payload invalidates approval. A global stop must block new work and request cancellation of running jobs.
 - Store a unique job occurrence before execution. At sign-in or resume, apply a configurable skip, latest-only or bounded catch-up policy. Reconcile uncertain writes with the external system before retrying. Stop on ambiguous results. No execution occurs while powered off.
-- Keep MCP, Gmail, Notion, Calendar, voice and optional workers separate. The first real connector should be read-only. WhatsApp depends on an authorized supported interface. No paid service may be essential to the desktop core.
+- Keep external MCP servers, Gmail, Notion, Calendar, voice and optional workers separate. Review scopes before enabling a new server. WhatsApp depends on an authorized supported interface. No paid service may be essential to the desktop core.
 
 ## Checklist for a Windows preview
 
@@ -41,3 +49,4 @@ Windows sign-in startup defaults to off. Only the explicit setting registers the
 
 5. Schedule a test task two minutes ahead with approval on. Send the app to the tray. Reopen it after the due minute, approve once and verify one new task. Repeat with automatic creation and check history.
 6. Enable startup, sign out and back in, restore the app from the tray and turn startup off. Check both missed-run settings after sleep or exit. Test Pause all and Quit separately.
+7. Open Integrations, connect and pick a small local Markdown file. Cancel and confirm no preview. Pick it again, approve once, select a phrase and add it to an existing draft. Check that the phrase is present, nothing was sent and returning to Integrations requires connecting again. Try a file larger than 128 KiB and verify the rejection.

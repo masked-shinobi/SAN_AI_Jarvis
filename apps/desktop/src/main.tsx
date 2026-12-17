@@ -6,6 +6,7 @@ import "./style.css";
 import * as api from "./bridge";
 import { TaskList, MemoryCentre } from "./Workspace";
 import { History, Startup, Studio, useScheduler } from "./Scheduler";
+import { Integrations } from "./Integrations";
 import { Assistant } from "./Assistant";
 import { useChats } from "./useChats";
 import type { Task, Metrics } from "./bridge";
@@ -15,11 +16,7 @@ const pages = [
   ["assistant", "AI Assistant"],
   ["tasks", "Tasks"],
   ["workflows", "Automation Studio"],
-  [
-    "integrations",
-    "Integrations",
-    "Gmail, Notion, Calendar and other MCP tools",
-  ],
+  ["integrations", "Integrations"],
   [
     "scripts",
     "Skills & Scripts",
@@ -327,7 +324,7 @@ function App() {
         <strong>
           <i /> SAN AI
         </strong>
-        <code>v0.4.0</code>
+        <code>v0.5.0</code>
         <span className="crumb">/　{label(screen)}</span>
         <button
           className="model"
@@ -665,6 +662,19 @@ function App() {
                 say={say}
               />
             )}
+            {screen === "integrations" && (
+              <Integrations
+                draft={prompt}
+                busy={busy}
+                say={say}
+                sendToDraft={(value) => {
+                  setPrompt(value);
+                  setError("");
+                  say("Document excerpt added to draft");
+                  navigate("assistant");
+                }}
+              />
+            )}
             {screen === "workflows" && (
               <Studio
                 engine={engine}
@@ -811,7 +821,11 @@ function App() {
             ))}
           </div>
           <div className="input">
-            <button disabled title="Attachments planned" aria-label="Attach">
+            <button
+              title="Read a local document"
+              aria-label="Attach document"
+              onClick={() => navigate("integrations")}
+            >
               {icon("attach")}
             </button>
             <textarea

@@ -129,3 +129,16 @@ export async function deleteMemory(id: number) {
     JSON.stringify(previewItems().filter((e) => e.id !== id)),
   );
 }
+
+export type DocumentConnection = { session: number; tool: string };
+export type PickedDocument = { id: number; name: string; bytes: number };
+export const connectDocuments = () =>
+  invoke<DocumentConnection>("connect_documents");
+export const disconnectDocuments = (session: number) =>
+  invoke<void>("disconnect_documents", { session });
+export const chooseDocument = (session: number) =>
+  invoke<PickedDocument | null>("choose_document", { session });
+export const readDocument = (session: number, token: number) =>
+  invoke<string>("read_document_once", { session, token });
+export const clearDocument = (session: number) =>
+  invoke<void>("clear_document", { session });
