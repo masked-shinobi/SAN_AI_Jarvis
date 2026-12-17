@@ -61,10 +61,11 @@ pub async fn google_connect(
 }
 
 #[tauri::command]
-pub async fn google_cancel(state: State<'_, Google>) {
+pub async fn google_cancel(state: State<'_, Google>) -> Result<(), &'static str> {
     if let Some(tx) = state.cancel.lock().await.take() {
         let _ = tx.send(());
     }
+    Ok(())
 }
 
 #[tauri::command]
