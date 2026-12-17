@@ -5,6 +5,7 @@ import "@fontsource/jetbrains-mono/latin-400.css";
 import "./style.css";
 import * as api from "./bridge";
 import { TaskList, MemoryCentre } from "./Workspace";
+import { History, Startup, Studio, useScheduler } from "./Scheduler";
 import { Assistant } from "./Assistant";
 import { useChats } from "./useChats";
 import type { Task, Metrics } from "./bridge";
@@ -13,11 +14,7 @@ const pages = [
   ["home", "Command Centre"],
   ["assistant", "AI Assistant"],
   ["tasks", "Tasks"],
-  [
-    "workflows",
-    "Automation Studio",
-    "Workflow triggers, schedules and approval steps",
-  ],
+  ["workflows", "Automation Studio"],
   [
     "integrations",
     "Integrations",
@@ -98,6 +95,7 @@ function App() {
       api.native ? "Checking Ollama…" : "Browser preview",
     );
   const chats = useChats();
+  const engine = useScheduler(setTasks);
   const {
     busy,
     active: { draft: prompt, plan },
@@ -190,6 +188,7 @@ function App() {
       setModal(key);
       return;
     }
+    if (key === "workflows" || key === "logs") void engine.read(true);
     setScreen(key);
     if (key === "assistant") input.current?.focus();
   }
@@ -328,7 +327,7 @@ function App() {
         <strong>
           <i /> SAN AI
         </strong>
-        <code>v0.3.0</code>
+        <code>v0.4.0</code>
         <span className="crumb">/　{label(screen)}</span>
         <button
           className="model"
@@ -420,6 +419,8 @@ function App() {
                 <i />
               ) : id === "tasks" ? (
                 <b>{openCount}</b>
+              ) : id === "workflows" && engine.pending.length > 0 ? (
+                <b>{engine.pending.length}</b>
               ) : planned ? (
                 <small>Later</small>
               ) : null}
@@ -552,7 +553,7 @@ function App() {
                     ["Active", busy ? 1 : 0],
                     ["Open", openCount],
                     ["Done", tasks.length - openCount],
-                    ["Wait", 0],
+                    ["Wait", engine.pending.length],
                   ].map(([n, v]) => (
                     <span key={n}>
                       <b>{v}</b>
@@ -580,7 +581,17 @@ function App() {
                 </article>
                 <article>
                   <h3>Automations & Apps</h3>
-                  <p>No active workflows</p>
+                  <p>
+                    {engine.failed
+                      ? "Check scheduler"
+                      : engine.board?.paused
+                        ? "Scheduler paused"
+                        : engine.pending.length
+                          ? engine.pending.length + " awaiting approval"
+                          : engine.active
+                            ? engine.active + " active schedules"
+                            : "No active schedules"}
+                  </p>
                   <button onClick={() => navigate("workflows")}>
                     Open Studio →
                   </button>
@@ -654,8 +665,17 @@ function App() {
                 say={say}
               />
             )}
+            {screen === "workflows" && (
+              <Studio
+                engine={engine}
+                settings={() => navigate("settings")}
+                logs={() => navigate("logs")}
+              />
+            )}
             {screen === "logs" && (
               <>
+                <History engine={engine} />
+                <h2>Session activity</h2>
                 <p>
                   Activity for this session only. Message and task contents are
                   excluded.
@@ -705,6 +725,8 @@ function App() {
                   </label>
                   <button className="primary">Save profile</button>
                 </form>
+                <h2>Background agent</h2>
+                <Startup />
                 <h2>Local models</h2>
                 {modelPanel}
               </>
@@ -773,9 +795,7 @@ function App() {
             <button disabled title="Planned">
               Act
             </button>
-            <button disabled title="Planned">
-              Automate
-            </button>
+            <button onClick={() => navigate("workflows")}>Automate</button>
             <div className="drag" />
             {["Plan my day", "Help me prioritize"].map((t) => (
               <button

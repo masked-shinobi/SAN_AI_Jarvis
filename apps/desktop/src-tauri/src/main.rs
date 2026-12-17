@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent;
 use san_core::{
     memory::{Entry, SavedTurn},
     ollama::{Message, Ollama},
@@ -89,15 +90,27 @@ fn metrics(system: State<Mutex<System>>) -> (u64, u64, f32) {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if !args.iter().any(|arg| arg == "--background") {
+                agent::reveal(app);
+            }
+        }))
         .setup(|app| {
             let path = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&path)?;
             app.manage(Tasks::open(&path.join("san.sqlite3"))?);
             app.manage(Ollama::new()?);
             app.manage(Mutex::new(System::new()));
-            Ok(())
+            agent::start(app)
         })
         .invoke_handler(tauri::generate_handler![
+            agent::hide_to_tray,
+            agent::startup,
+            agent::schedule_board,
+            agent::add_schedule,
+            agent::change_schedule,
+            agent::pause_all,
+            agent::decide_run,
             list_tasks,
             add_task,
             set_done,

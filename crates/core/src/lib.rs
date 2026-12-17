@@ -1,5 +1,6 @@
 pub mod memory;
 pub mod ollama;
+pub mod scheduler;
 use rusqlite::{params, Connection};
 use serde::Serialize;
 use std::{path::Path, sync::Mutex};
@@ -33,6 +34,7 @@ impl Tasks {
         }
         db.pragma_update(None, "foreign_keys", true)?;
         db.execute_batch(include_str!("../../../migrations/002_memory.sql"))?;
+        db.execute_batch(include_str!("../../../migrations/003_schedules.sql"))?;
         Ok(Self(Mutex::new(db)))
     }
     fn db(&self) -> Result<std::sync::MutexGuard<'_, Connection>, &'static str> {

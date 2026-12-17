@@ -1,0 +1,133 @@
+.engine-strip,
+.engine-strip > div,
+.approval-queue article,
+.cadence,
+.check-row,
+.schedules header,
+.run-list header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.engine-strip,
+.approval-queue article {
+  justify-content: space-between;
+}
+.engine-strip {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+}
+.engine-strip i {
+  margin-right: 8px;
+}
+.engine-strip button,
+.schedules button,
+.approval-queue button {
+  font-size: 12px;
+}
+.studio-grid {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(300px, 0.9fr) minmax(0, 1.1fr);
+  gap: 20px;
+}
+.schedule-form,
+.schedules,
+.startup,
+.approval-queue,
+.run-list {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.schedule-form,
+.startup {
+  background: var(--layer);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+}
+.schedule-form input,
+.schedule-form select {
+  min-width: 0;
+  max-width: 100%;
+}
+.schedule-form select {
+  padding: 10px;
+  background: var(--bg);
+  border-radius: 8px;
+  border: 1px solid #344257;
+  color: var(--text);
+  font: inherit;
+}
+.schedule-form p,
+.schedules p,
+.startup p {
+  font-size: 12px;
+}
+.cadence {
+  background: var(--bg);
+  padding: 4px;
+  border-radius: 8px;
+  gap: 4px;
+}
+.cadence button {
+  font-size: 12px;
+  flex: 1;
+}
+.cadence button[aria-pressed="true"] {
+  background: #10385c;
+  color: #d5eaff;
+}
+.schedule-form .check-row,
+.startup .check-row {
+  display: flex;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text);
+}
+.check-row input {
+  margin: 0;
+}
+.schedules {
+  align-content: start;
+}
+.schedules article,
+.run-list article {
+  display: grid;
+  gap: 8px;
+  background: var(--layer);
+  overflow-wrap: anywhere;
+}
+.schedules strong,
+.schedule-form [role="status"] {
+  font-size: 12px;
+  color: var(--teal);
+  font-weight: 500;
+}
+.schedules button + button {
+  margin-left: 6px;
+}
+.approval-queue article {
+  border-color: #6e5530;
+}
+.approval-queue article > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.approval-queue,
+.run-list {
+  max-height: 320px;
+  overflow: auto;
+}
+.schedule-warning,
+.approval-queue code {
+  color: #fed196;
+}
+@media (max-width: 960px) {
+  .studio-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,6 +1,6 @@
 # SAN AI
 
-A local-first Windows desktop assistant. The v0.3 preview includes the Command Centre, AI Assistant, Memory Centre, local tasks and a small system monitor. It requires no hosted backend, paid AI key or cloud account.
+A local-first Windows desktop assistant. The v0.4 preview adds a Windows tray scheduler for local tasks. It requires no hosted backend, paid AI key or cloud account.
 
 ## Start on Windows
 
@@ -23,7 +23,16 @@ The first run downloads build dependencies. The app does not download models. It
 - **Live Inspector** shows session events and hardware samples. The title bar toggle opens or hides it. On narrow windows it starts closed.
 - **Settings** saves a local display name. Eco pauses the sphere. It does not adjust the system power plan.
 
-This build cannot run scripts, send messages, access email, schedule jobs or connect external tools. Planned modules are marked Later. Closing the window exits the app. Activity, drafts and unsaved chat sessions clear on exit. Tasks, notes and saved chat copies remain in the same unencrypted SQLite database under the app's local data directory until removed. Avoid entering secrets.
+## Automation Studio
+
+1. Open **Automation Studio**, enter a local task title and select **Once**, **Daily** or **On app launch**. Timed schedules start at a future minute on the laptop clock. Launch schedules run on the next process start, at most once per local day. Restoring a hidden window does not count as a launch.
+2. Approval is on by default. Review pending requests in Automation Studio. To allow automatic creation, uncheck the approval box and click **Allow automatic tasks**. Each approved or automatic occurrence adds a checklist item.
+3. Choose **Catch up once with the latest** or **Skip missed runs**. A run is late once its scheduled minute has passed. If several days were missed, only the latest is eligible. Older occurrences are counted in **Activity & Logs**.
+4. **Send to tray** keeps scheduling active. Open the tray menu to show or quit SAN AI. Launching the same EXE again restores the window. The window close button exits. Nothing runs during sleep, shutdown or after exit. The scheduler checks again on wake or restart.
+5. For an optional background start at Windows sign-in, keep the EXE in a stable location and enable **Settings → Background agent**. Turn the option off before moving or replacing it, then enable it again from the new copy. No administrator launch is required.
+6. Pause one schedule or all schedules. Timed runs follow their missed-run setting when resumed. Removing a schedule cancels pending approvals and keeps previously created tasks. To change a schedule's title or permission, remove it and create a new one.
+
+Scheduling works without Ollama. This build cannot run scripts, send messages, access email or connect external tools. Planned modules are marked Later. Closing the window exits the app. Activity, drafts and unsaved chat sessions clear on exit. Schedules, run records, tasks, notes and saved chat copies remain in the same unencrypted SQLite database under the app's local data directory on this device. Avoid entering secrets.
 
 ## Build and test
 

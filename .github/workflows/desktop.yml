@@ -22,6 +22,9 @@ jobs:
       - run: npx playwright install chromium
       - run: npm test
       - run: npm run desktop:build
+      - run: node tests/windows-scheduler.mjs
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
       - uses: actions/upload-artifact@v4
         with:
           name: san-ai-windows-x64-preview
