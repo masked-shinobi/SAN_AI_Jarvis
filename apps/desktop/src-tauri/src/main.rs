@@ -2,6 +2,7 @@
 
 mod agent;
 mod documents;
+mod google;
 use san_core::{
     memory::{Entry, SavedTurn},
     ollama::{Message, Ollama},
@@ -102,6 +103,7 @@ fn main() {
             app.manage(Tasks::open(&path.join("san.sqlite3"))?);
             app.manage(Ollama::new()?);
             app.manage(san_core::documents::Documents::default());
+            app.manage(google::Google::default());
             app.manage(Mutex::new(System::new()));
             agent::start(app)
         })
@@ -111,6 +113,13 @@ fn main() {
             documents::choose_document,
             documents::read_document_once,
             documents::clear_document,
+            google::google_status,
+            google::google_connect,
+            google::google_cancel,
+            google::google_disconnect,
+            google::google_unread,
+            google::google_preview,
+            google::google_events,
             agent::hide_to_tray,
             agent::startup,
             agent::schedule_board,

@@ -52,7 +52,7 @@ fn tool() -> Tool {
 }
 
 #[cfg(windows)]
-fn local_drive(path: &Path) -> Result<()> {
+pub(crate) fn local_drive(path: &Path) -> Result<()> {
     use std::path::{Component, Prefix};
     use windows_sys::Win32::{
         Storage::FileSystem::GetDriveTypeW,

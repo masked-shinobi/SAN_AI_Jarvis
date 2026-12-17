@@ -1,6 +1,6 @@
 [package]
 name = "san-ai"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 
 [build-dependencies]
@@ -9,6 +9,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
 san-core = { path = "../../../crates/core" }
+tokio = { version = "1", features = ["macros", "sync"] }
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 tauri-plugin-single-instance = "2"
 

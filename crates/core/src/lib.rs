@@ -1,4 +1,5 @@
 pub mod documents;
+pub mod google;
 pub mod memory;
 pub mod ollama;
 pub mod scheduler;
