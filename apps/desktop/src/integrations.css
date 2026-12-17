@@ -1,0 +1,123 @@
+.integration-layout,
+.future-tools {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1.7fr) minmax(265px, 1fr);
+  align-items: start;
+}
+.doc-card,
+.doc-policy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  background: var(--layer);
+  padding: 20px;
+}
+.doc-card header,
+.doc-controls,
+.doc-title,
+.doc-preview form {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.doc-title > img {
+  background: #0c2a49;
+  border: 1px solid #124875;
+  padding: 10px;
+  border-radius: 10px;
+  width: 40px;
+  height: 40px;
+}
+.doc-title code {
+  display: block;
+  margin-top: 4px;
+}
+.doc-controls {
+  justify-content: space-between;
+}
+.doc-controls > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.doc-controls h3 {
+  margin-bottom: 3px;
+}
+.doc-empty {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  text-align: center;
+  padding: 32px 12px;
+  border-radius: 10px;
+  border: 1px dashed #314054;
+  background: var(--bg);
+}
+.doc-empty img {
+  width: 25px;
+  margin-bottom: 5px;
+}
+.doc-empty button {
+  margin-top: 8px;
+}
+.doc-connected {
+  color: var(--teal);
+}
+.doc-connected i {
+  margin-right: 4px;
+}
+.doc-policy > div {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.doc-policy h3 {
+  margin-bottom: 4px;
+}
+.doc-policy p,
+.doc-empty p,
+.doc-preview p {
+  font-size: 12px;
+}
+.future-tools {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.future-tools article {
+  background: var(--layer);
+  display: grid;
+  gap: 6px;
+}
+.doc-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.doc-preview input[type="search"] {
+  min-width: 120px;
+  flex: 1;
+  padding: 9px;
+}
+.doc-preview textarea {
+  width: 100%;
+  height: clamp(128px, 25vh, 300px);
+  resize: vertical;
+  white-space: pre;
+  overflow: auto;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  font: 12px/20px var(--mono);
+}
+.doc-limit,
+.doc-card [role="alert"] {
+  color: #ffbe91;
+}
+@media (max-width: 1080px) {
+  .integration-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .future-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

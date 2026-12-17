@@ -47,6 +47,13 @@ test("Keyboard palette, sidebar and planned capabilities", async ({ page }) => {
   ).toBeVisible();
   await page.getByLabel("Expand sidebar").click();
   await page.getByLabel("Integrations").click();
+  await expect(
+    page.getByRole("heading", { name: "Local documents" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Connect", exact: true }),
+  ).toBeDisabled();
+  await page.getByLabel("Skills & Scripts").click();
   await expect(page.getByRole("dialog")).toContainText("Planned");
   await page.keyboard.press("Escape");
   await page.getByLabel("Message").fill("Hello");

@@ -1,6 +1,6 @@
 # SAN AI
 
-A local-first Windows desktop assistant. The v0.4 preview adds a Windows tray scheduler for local tasks. It requires no hosted backend, paid AI key or cloud account.
+A local-first Windows desktop assistant. The v0.5 preview adds a built-in, read-only MCP connector for local documents. It requires no hosted backend, paid AI key or cloud account.
 
 ## Start on Windows
 
@@ -22,6 +22,16 @@ The first run downloads build dependencies. The app does not download models. It
 - **Plan open tasks** appears in an empty chat when there are open tasks and a local model is selected. Review the draft containing up to ten open tasks with pinned items first, then press Send. **Create task** below a completed reply suggests a title from its first 240 characters. Edit it before clicking **Save task**.
 - **Live Inspector** shows session events and hardware samples. The title bar toggle opens or hides it. On narrow windows it starts closed.
 - **Settings** saves a local display name. Eco pauses the sphere. It does not adjust the system power plan.
+
+## Read a document
+
+1. Open **Integrations** or click the paperclip in the composer. Select **Connect** under Local documents. No separate MCP installation, credentials or Ollama model is required for the preview.
+2. Click **Choose file**. Select a local UTF-8 file up to 128 KiB with a `.txt`, `.md`, `.csv` or `.ics` extension. Markdown, spreadsheets exported as CSV and calendar exports are shown as plain text. Save a local copy first if Windows has only an online placeholder.
+3. Check the filename and size, then choose **Allow one read** or **Cancel**. The connector cannot write to the file.
+4. Search or select a passage in the preview. **Add selection to draft** keeps the current prompt and appends the excerpt. With an empty draft the app suggests a summary prompt. The complete draft must fit 2,800 characters. Review the text before sending to local Ollama.
+5. **Clear preview** discards the displayed text. **Disconnect** or leave Integrations to close the connection. Already copied excerpts remain in the chat draft. If you send and explicitly save that chat, the copy will include the excerpt.
+
+This release supports the bundled document server only. It does not sign into Notion, Gmail, Google Calendar or WhatsApp. External servers, automatic tool calls and scheduling document reads are outside this preview.
 
 ## Automation Studio
 
