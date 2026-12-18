@@ -1,5 +1,6 @@
 pub mod documents;
 pub mod google;
+pub mod haveloc;
 pub mod memory;
 pub mod notion;
 pub mod ollama;

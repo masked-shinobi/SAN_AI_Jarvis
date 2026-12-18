@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as api from "./bridge";
 import "./integrations.css";
 import { GooglePanel, type GoogleProps } from "./GooglePanel";
+import { HavelocPanel } from "./HavelocPanel";
 
 interface Props {
   cloudModel?: string;
@@ -104,7 +105,7 @@ function Preview({
   );
 }
 
-type Connector = "local" | "google" | "notion";
+type Connector = "local" | "google" | "notion" | "haveloc";
 export function Integrations(
   props: Props &
     GoogleProps & {
@@ -139,8 +140,16 @@ export function Integrations(
         >
           Notion
         </button>
+        <button
+          aria-pressed={connector === "haveloc"}
+          onClick={() => setConnector("haveloc")}
+        >
+          Haveloc
+        </button>
       </div>
-      {connector === "notion" ? (
+      {connector === "haveloc" ? (
+        <HavelocPanel {...props} />
+      ) : connector === "notion" ? (
         <NotionPanel {...props} />
       ) : connector === "google" ? (
         <GooglePanel {...props} />

@@ -3,6 +3,7 @@
 mod agent;
 mod documents;
 mod google;
+mod haveloc;
 mod notion;
 use san_core::{
     memory::{Entry, SavedTurn},
@@ -150,6 +151,7 @@ fn main() {
             std::fs::create_dir_all(&path)?;
             app.manage(Tasks::open(&path.join("san.sqlite3"))?);
             app.manage(Ollama::new()?);
+            app.manage(san_core::haveloc::Haveloc::new(path.join("haveloc")));
             app.manage(san_core::documents::Documents::default());
             app.manage(google::Google::default());
             app.manage(notion::Notion::default());
@@ -164,6 +166,16 @@ fn main() {
             documents::clear_document,
             google::google_status,
             google::open_briefing,
+            haveloc::haveloc_status,
+            haveloc::haveloc_driver,
+            haveloc::haveloc_resume,
+            haveloc::haveloc_login,
+            haveloc::haveloc_finish,
+            haveloc::haveloc_schedule,
+            haveloc::haveloc_acknowledge,
+            haveloc::haveloc_check,
+            haveloc::haveloc_chat,
+            haveloc::haveloc_review,
             notion::notion_status,
             notion::notion_connect,
             notion::notion_disconnect,

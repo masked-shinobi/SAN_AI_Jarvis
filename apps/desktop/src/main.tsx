@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { listen } from "@tauri-apps/api/event";
 import "@fontsource-variable/inter";
 import "@fontsource/jetbrains-mono/latin-400.css";
 import "./style.css";
@@ -97,9 +98,41 @@ function App() {
   const engine = useScheduler(setTasks);
   const [summarizing, setSummarizing] = useState(false);
   const [briefing, setBriefing] = useState(false);
-  const [connector, setConnector] = useState<"local" | "google" | "notion">(
-    "local",
-  );
+  const [placementAlert, setPlacementAlert] = useState(0);
+  useEffect(() => {
+    if (!api.native) return;
+    const off = listen("haveloc-changed", () => {
+      void api
+        .havelocStatus()
+        .then((s) => {
+          const r = s.report;
+          setPlacementAlert(
+            s.error
+              ? 1
+              : r
+                ? r.new_notices.length +
+                  r.new_jobs.length +
+                  r.tracker_changes.length
+                : 0,
+          );
+          setEvents((old) =>
+            [
+              new Date().toLocaleTimeString() +
+                "   Haveloc check " +
+                (s.error ? "needs attention" : "completed"),
+              ...old,
+            ].slice(0, 80),
+          );
+        })
+        .catch(() => {});
+    });
+    return () => {
+      void off.then((fn) => fn()).catch(() => {});
+    };
+  }, []);
+  const [connector, setConnector] = useState<
+    "local" | "google" | "notion" | "haveloc"
+  >("local");
   const busy = chats.busy || summarizing;
   const {
     active: { draft: prompt, plan },
@@ -251,6 +284,15 @@ function App() {
     routing.current = true;
     try {
       if (!draft.excerpt && !plan) {
+        if (
+          /(?:apply|application|resume)/i.test(prompt) &&
+          /haveloc/i.test(prompt) &&
+          !/(?:status|update|tracker)/i.test(prompt)
+        ) {
+          navigate("integrations");
+          setConnector("haveloc");
+          return;
+        }
         const action = requestedSkill(prompt);
         if (action) {
           navigate("scripts");
@@ -512,7 +554,13 @@ function App() {
               aria-label={text}
               key={id}
               aria-current={id === screen ? "page" : undefined}
-              onClick={() => navigate(id)}
+              onClick={() => {
+                navigate(id);
+                if (id === "integrations" && placementAlert) {
+                  setConnector("haveloc");
+                  setPlacementAlert(0);
+                }
+              }}
             >
               {icon(id)}
               <span>{text}</span>
@@ -520,6 +568,8 @@ function App() {
                 <i />
               ) : id === "tasks" ? (
                 <b>{openCount}</b>
+              ) : id === "integrations" && placementAlert > 0 ? (
+                <b title="Haveloc updates">{placementAlert}</b>
               ) : id === "workflows" && engine.pending.length > 0 ? (
                 <b>{engine.pending.length}</b>
               ) : null}
