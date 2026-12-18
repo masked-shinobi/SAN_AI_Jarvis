@@ -143,7 +143,11 @@ export const readDocument = (session: number, token: number) =>
 export const clearDocument = (session: number) =>
   invoke<void>("clear_document", { session });
 
-export type GoogleAccess = { gmail: boolean; calendar: boolean };
+export type GoogleAccess = {
+  modify?: boolean;
+  gmail: boolean;
+  calendar: boolean;
+};
 export type Mail = { id: string; sender: string; subject: string };
 export type MailPreview = {
   text: string;
@@ -162,6 +166,9 @@ export const googlePreview = (id: string) =>
 export const googleEvents = () => invoke<CalendarEvent[]>("google_events");
 
 export type GoogleRead = {
+  gmail?: boolean;
+  details?: boolean;
+  cloudModel?: string;
   kind: "google";
   id: number;
   label: string;
@@ -191,13 +198,20 @@ export function route(prompt: string, previous?: number) {
 export const discardRead = (id: number) => invoke<void>("discard_read", { id });
 export function read(
   model: string,
-  id: number,
-  summarize: boolean,
+  read: GoogleRead,
   append: (value: string) => void,
 ) {
   const reply = new Channel<string>();
   reply.onmessage = append;
-  return invoke<number | null>("chat_read", { id, model, summarize, reply });
+  return invoke<number | null>("chat_read", {
+    id: read.id,
+    model,
+    summarize: read.summary,
+    reply,
+    ...(read.gmail
+      ? { details: !!read.details, cloudModel: read.cloudModel ?? null }
+      : {}),
+  });
 }
 
 export type NotionPage = { key: number; title: string };
@@ -218,3 +232,21 @@ export const routerClear = () => invoke<void>("router_clear");
 export const routerModels = () => invoke<string[]>("router_models");
 export const routerChat = (model: string, prompt: string, plan: boolean) =>
   invoke<string>("router_chat", { model, prompt, plan });
+
+export const indiaPM = () => invoke<string>("india_pm");
+export const skillInbox = () => invoke<Mail[]>("skill_inbox");
+export const skillLabel = (version: number, id: string, action: string) =>
+  invoke<void>("skill_label", { version, id, action });
+export const skillDraft = (version: number, subject: string, body: string) =>
+  invoke<void>("skill_draft", { version, subject, body });
+export const skillPage = (
+  version: number,
+  key: number,
+  action: string,
+  text: string,
+) => invoke<void>("skill_page", { version, key, action, text });
+
+export const skillHistory = (action: string) =>
+  invoke<{ version: number; enabled: boolean }[]>("skill_history", { action });
+export const skillSave = (action: string, version: number, enabled: boolean) =>
+  invoke<void>("skill_save", { action, version, enabled });

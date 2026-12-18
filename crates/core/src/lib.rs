@@ -5,6 +5,7 @@ pub mod notion;
 pub mod ollama;
 pub mod openrouter;
 pub mod scheduler;
+pub mod skills;
 use rusqlite::{params, Connection};
 use serde::Serialize;
 use std::{path::Path, sync::Mutex};
@@ -14,7 +15,7 @@ const ASSISTANT: &str = "You are SAN AI, the user’s personal Windows desktop a
     from your assistant identity. Mention them only when asked and never guess their names. \
     Help with tasks, planning, coding and explanations. Private reads require approval in \
     Ask mode or Integrations. Never claim to have accessed data or taken actions in this turn. \
-    Use plain text for chat, without Markdown emphasis.";
+    Start with the answer. Never greet or introduce yourself unless asked for your identity. Do not repeat your name on ordinary turns. Use fenced code blocks for code and plain text for prose. For live facts you cannot verify, disclose uncertainty and avoid stale claims.";
 
 pub struct Tasks(Mutex<Connection>);
 #[derive(Debug, Serialize)]
@@ -47,6 +48,7 @@ impl Tasks {
         db.execute_batch(include_str!("../../../migrations/002_memory.sql"))?;
         db.execute_batch(include_str!("../../../migrations/003_schedules.sql"))?;
         db.execute_batch(include_str!("../../../migrations/004_briefings.sql"))?;
+        db.execute_batch(include_str!("../../../migrations/005_skill_policies.sql"))?;
         Ok(Self(Mutex::new(db)))
     }
     fn db(&self) -> Result<std::sync::MutexGuard<'_, Connection>, &'static str> {

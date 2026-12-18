@@ -37,7 +37,7 @@ test("Create a task and keep completion across reload", async ({ page }) => {
     page.getByRole("checkbox", { name: "Review design" }),
   ).toBeChecked();
 });
-test("Keyboard palette, sidebar and planned capabilities", async ({ page }) => {
+test("Keyboard palette, sidebar and skills", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("Collapse sidebar").click();
   await page.keyboard.press("Control+k");
@@ -55,7 +55,7 @@ test("Keyboard palette, sidebar and planned capabilities", async ({ page }) => {
     page.getByRole("button", { name: "Connect", exact: true }),
   ).toBeDisabled();
   await page.getByLabel("Skills & Scripts").click();
-  await expect(page.getByRole("dialog")).toContainText("Planned");
+  await expect(page.getByText("Review script and policy")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByLabel("Message").fill("Hello");
   await page.getByLabel("Send").click();

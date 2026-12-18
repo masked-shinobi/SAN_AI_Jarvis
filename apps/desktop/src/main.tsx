@@ -9,7 +9,8 @@ import { History, Startup, Studio, useScheduler } from "./Scheduler";
 import { Integrations } from "./Integrations";
 import { Assistant } from "./Assistant";
 import { Router, initialRoute, type Route } from "./Router";
-import { useChats, isIntroduction } from "./useChats";
+import { Skills, requestedSkill, type Action } from "./Skills";
+import { useChats, isIntroduction, utility } from "./useChats";
 import type { Task, Metrics } from "./bridge";
 
 const pages = [
@@ -18,11 +19,7 @@ const pages = [
   ["tasks", "Tasks"],
   ["workflows", "Automation Studio"],
   ["integrations", "Integrations"],
-  [
-    "scripts",
-    "Skills & Scripts",
-    "Script review, version history and controlled runs",
-  ],
+  ["scripts", "Skills & Scripts"],
   ["memory", "Memory Centre"],
   ["logs", "Activity & Logs"],
   ["monitor", "System Monitor"],
@@ -93,6 +90,7 @@ function App() {
       api.native ? "Checking Ollama…" : "Browser preview",
     );
   const chats = useChats();
+  const [skill, setSkill] = useState<Action>();
   const [route, setRoute] = useState<Route>(initialRoute);
   const cloud = route.mode !== "Local";
   const selected = cloud ? route.mode + " · OpenRouter" : model;
@@ -194,10 +192,7 @@ function App() {
       setModal("new");
       return;
     }
-    if (pages.find((p) => p[0] === key)?.[2]) {
-      setModal(key);
-      return;
-    }
+    setSkill(undefined);
     if (key === "briefing" || key === "workflows") {
       setBriefing(key === "briefing");
       key = "workflows";
@@ -255,7 +250,15 @@ function App() {
     setError("");
     routing.current = true;
     try {
-      if (api.native && !plan && !draft.excerpt) {
+      if (!draft.excerpt && !plan) {
+        const action = requestedSkill(prompt);
+        if (action) {
+          navigate("scripts");
+          setSkill(action);
+          return;
+        }
+      }
+      if (api.native && !plan && !draft.excerpt && !utility(draft)) {
         const proposal = await api.route(
           prompt.trim(),
           draft.turns.at(-1)?.mailRef,
@@ -271,14 +274,26 @@ function App() {
           return;
         }
         if (proposal?.kind === "google") {
-          if (proposal.summary && !model) {
+          if (proposal.gmail) {
+            setApproval({
+              ...proposal,
+              details: !proposal.preview,
+              summary: cloud || (proposal.summary && !!model),
+              cloudModel: cloud ? route.id : undefined,
+            });
+          } else if (proposal.summary && !model) {
             void api.discardRead(proposal.id).catch(() => {});
             setModal("models");
           } else setApproval(proposal);
           return;
         }
       }
-      if (!model && (!cloud || draft.excerpt) && !isIntroduction(draft)) {
+      if (
+        !model &&
+        (!cloud || draft.excerpt) &&
+        !isIntroduction(draft) &&
+        !utility(draft)
+      ) {
         setModal("models");
         return;
       }
@@ -295,11 +310,13 @@ function App() {
     say(
       read
         ? "Approved one Google read"
-        : isIntroduction(chats.active)
-          ? "SAN AI introduction"
-          : cloud && !chats.active.excerpt
-            ? "Started OpenRouter reply"
-            : "Started local reply · " + model,
+        : utility(chats.active)
+          ? "Using a built-in skill"
+          : isIntroduction(chats.active)
+            ? "SAN AI introduction"
+            : cloud && !chats.active.excerpt
+              ? "Started OpenRouter reply"
+              : "Started local reply · " + model,
     );
     try {
       await chats.send(model, read, route);
@@ -309,11 +326,11 @@ function App() {
       say("Reply interrupted");
     }
   }
-  const current = pages.find((p) => p[0] === modal);
+
   const commands = [
     ["new", "Create task"],
     ["briefing", "Daily briefing"],
-    ...pages.filter((p) => !p[2]),
+    ...pages,
   ].filter((p) => p[1].toLowerCase().includes(filter.toLowerCase()));
   const date = time
     .toLocaleDateString("en-US", {
@@ -489,9 +506,9 @@ function App() {
           </button>
         </div>
         <nav>
-          {pages.map(([id, text, planned]) => (
+          {pages.map(([id, text]) => (
             <button
-              title={text + (planned ? " · Planned" : "")}
+              title={text}
               aria-label={text}
               key={id}
               aria-current={id === screen ? "page" : undefined}
@@ -505,8 +522,6 @@ function App() {
                 <b>{openCount}</b>
               ) : id === "workflows" && engine.pending.length > 0 ? (
                 <b>{engine.pending.length}</b>
-              ) : planned ? (
-                <small>Later</small>
               ) : null}
             </button>
           ))}
@@ -664,7 +679,7 @@ function App() {
                 </article>
                 <article>
                   <h3>Email & Calendar</h3>
-                  <p>Read only · On demand</p>
+                  <p>On demand · Reviewed changes</p>
                   <button
                     onClick={() => {
                       navigate("integrations");
@@ -727,6 +742,9 @@ function App() {
                 </button>
               )}
             </header>
+            {screen === "scripts" && (
+              <Skills key={skill} initial={skill} busy={busy} say={say} />
+            )}
             {screen === "tasks" && (
               <TaskList
                 tasks={tasks}
@@ -752,6 +770,7 @@ function App() {
             )}
             {screen === "integrations" && (
               <Integrations
+                cloudModel={cloud ? route.id : undefined}
                 connector={connector}
                 setConnector={setConnector}
                 proposeTask={proposeTask}
@@ -978,13 +997,41 @@ function App() {
           <p style={{ overflowWrap: "anywhere" }}>{approval.label}</p>
           <p>
             {approval.preview
-              ? "Read up to 2,400 characters of plain text or a Gmail snippet. Attachments stay closed."
-              : "Read sender and subject or event title and start time only."}
-            {approval.summary
-              ? " Local Ollama will summarize up to 2,000 bytes."
-              : " No data goes to Ollama."}
+              ? "Read the timestamp and up to 2,400 characters of plain text or a snippet."
+              : approval.gmail
+                ? "Read senders and subjects."
+                : "Read event titles and start times."}
           </p>
-          {model && (
+          {approval.gmail && !approval.preview && (
+            <label className="pin-option">
+              <input
+                type="checkbox"
+                checked={approval.details}
+                onChange={(e) =>
+                  setApproval({ ...approval, details: e.target.checked })
+                }
+              />
+              Include timestamps and previews (up to 900 characters each)
+            </label>
+          )}
+          {approval.gmail && cloud && (
+            <label className="pin-option">
+              <input
+                type="checkbox"
+                checked={!!approval.cloudModel}
+                onChange={(e) =>
+                  setApproval({
+                    ...approval,
+                    summary: e.target.checked,
+                    cloudModel: e.target.checked ? route.id : undefined,
+                  })
+                }
+              />
+              Share these Gmail results with OpenRouter and its provider for one
+              summary
+            </label>
+          )}
+          {model && !approval.cloudModel && (
             <label className="pin-option">
               <input
                 type="checkbox"
@@ -993,18 +1040,25 @@ function App() {
                   setApproval({ ...approval, summary: e.target.checked })
                 }
               />
-              Explain with {model} locally
+              Explain with {model} locally (first 2,000 bytes)
             </label>
           )}
           <p>
-            Visible in this chat until deleted or the app exits. Excluded from
-            saved copies and future prompts.
+            {approval.cloudModel
+              ? "Cloud model · " +
+                approval.cloudModel +
+                ". Provider retention policies apply."
+              : approval.summary
+                ? "No data goes to OpenRouter."
+                : "No data goes to Ollama. No data goes to OpenRouter."}{" "}
+            This read stays out of saved chats and future prompts. Attachments
+            are excluded.
           </p>
           <button className="action" onClick={dismissRead}>
             Cancel
           </button>
           <button className="primary" onClick={() => void respond(approval)}>
-            Allow one read
+            {approval.cloudModel ? "Read and share once" : "Allow one read"}
           </button>
         </Dialog>
       )}
@@ -1123,14 +1177,7 @@ function App() {
             </form>
           ) : modal === "models" ? (
             modelPanel
-          ) : (
-            <>
-              <p>{current?.[2]}.</p>
-              <p>
-                Planned for a later release. Scripts cannot run in this build.
-              </p>
-            </>
-          )}
+          ) : null}
           {error && <p role="alert">{error}</p>}
         </Dialog>
       )}

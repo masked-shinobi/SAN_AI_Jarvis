@@ -34,8 +34,22 @@ function Reply({
         </header>
         {turn.source && <code>{turn.source} · Session only</code>}
         <div>
-          {turn.answer ||
-            (turn.state === "interrupted" ? "No reply received." : "Thinking…")}
+          {turn.answer && !turn.source
+            ? turn.answer
+                .split(/```/)
+                .map((part, i) =>
+                  i % 2 ? (
+                    <pre key={i}>
+                      {part.replace(/^[a-zA-Z0-9+#.-]*\r?\n/, "")}
+                    </pre>
+                  ) : (
+                    part
+                  ),
+                )
+            : turn.answer ||
+              (turn.state === "interrupted"
+                ? "No reply received."
+                : "Thinking…")}
         </div>
         {turn.state === "interrupted" && (
           <p>Interrupted · Excluded from later prompts</p>
@@ -221,7 +235,9 @@ export function Assistant({
                       : "Local assistant ready"
                     : status}
               </h3>
-              <code>{model || "No model selected"} · Private reads need approval</code>
+              <code>
+                {model || "No model selected"} · Private reads need approval
+              </code>
             </div>
             <b>{active.plan ? "Plan" : "Ask"} mode</b>
           </article>
@@ -230,7 +246,7 @@ export function Assistant({
               <h1>{model ? "What can I help with?" : "Connect to Ollama"}</h1>
               <p>
                 {cloud
-                  ? "Cloud replies use only your current message. Connected reads use local tools."
+                  ? "Cloud chat sends your current message. Gmail and Notion summaries require approval."
                   : model
                     ? "Try “Show my unread emails”, “List my meetings today” or “Read my document”."
                     : "Start Ollama on your PC, then check the installed models in the desktop app."}

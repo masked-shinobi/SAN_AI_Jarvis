@@ -1,4 +1,5 @@
 use google::chat::{route_with_context, Intent, Pending, Proposal};
+use san_core::google::changes::Label;
 use san_core::google::{self, Access, Account, Event, Mail, MailContext, Preview};
 use san_core::ollama::Ollama;
 use tauri::ipc::Channel;
@@ -152,21 +153,27 @@ pub async fn chat_read(
     id: u32,
     model: String,
     summarize: bool,
+    cloud_model: Option<String>,
+    details: Option<bool>,
     reply: Channel<String>,
 ) -> Result<Option<u32>, String> {
     let _guard = state.ids.lock().await;
     let plan = state.pending.lock().await.take(id)?;
     let preview = plan.preview_number();
     let mut next = None;
-    client
-        .approved_read(
-            &model,
-            plan.name(),
-            summarize,
-            plan.fetch(account()?, id, &mut next),
-            |text| reply.send(text.to_owned()).is_ok(),
-        )
-        .await?;
+    let name = plan.name();
+    let read = plan.fetch(account()?, id, &mut next, details.unwrap_or(false));
+    let emit = |text: &str| reply.send(text.to_owned()).is_ok();
+    if let Some(remote) = cloud_model {
+        if !name.starts_with("gmail_") || !summarize {
+            return Err("Only an approved Gmail summary may use cloud.".into());
+        }
+        client.cloud_mail(&remote, read, emit).await?;
+    } else {
+        client
+            .approved_read(&model, name, summarize, read, emit)
+            .await?;
+    }
     let mut last = state.last_mail.lock().await;
     if let Some(number) = preview {
         if let Some(c) = last.as_mut() {
@@ -192,4 +199,53 @@ pub async fn open_briefing(
         None
     };
     tasks.briefing(id, sources, account).await
+}
+
+#[tauri::command]
+pub async fn skill_inbox(state: State<'_, Google>) -> Result<Vec<Mail>, String> {
+    let mut ids = state.ids.lock().await;
+    ids.clear();
+    let messages = google::changes::recent(account()?).await?;
+    ids.extend(messages.iter().map(|m| m.id.clone()));
+    Ok(messages)
+}
+
+#[tauri::command]
+pub async fn skill_label(
+    tasks: State<'_, san_core::Tasks>,
+    version: i64,
+    state: State<'_, Google>,
+    id: String,
+    action: google::changes::Label,
+) -> Result<(), String> {
+    let mut ids = state.ids.lock().await;
+    if !ids.contains(&id) {
+        return Err("Refresh inbox and select a message first.".into());
+    }
+    ids.clear();
+    tasks.allow_skill(
+        match &action {
+            Label::MarkRead => "mark_read",
+            Label::MarkUnread => "mark_unread",
+            Label::Star => "star",
+            Label::Unstar => "unstar",
+        },
+        version,
+    )?;
+    google::changes::change(account()?, &id, action).await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn skill_draft(
+    tasks: State<'_, san_core::Tasks>,
+    version: i64,
+    state: State<'_, Google>,
+    subject: String,
+    body: String,
+) -> Result<(), String> {
+    let _guard = state.ids.lock().await;
+    tasks.allow_skill("draft", version)?;
+    google::changes::draft(account()?, &subject, &body).await?;
+    Ok(())
 }

@@ -9,6 +9,7 @@ use tokio::{
 };
 
 const GMAIL: &str = "https://www.googleapis.com/auth/gmail.readonly";
+const MODIFY: &str = "https://www.googleapis.com/auth/gmail.modify";
 const CALENDAR: &str = "https://www.googleapis.com/auth/calendar.events.readonly";
 const TOKEN: &str = "https://oauth2.googleapis.com/token";
 const FILE: &str = "Choose the Desktop app OAuth client JSON downloaded from Google Cloud.";
@@ -42,9 +43,13 @@ struct Token {
 
 impl Access {
     fn scope(self) -> Result<String> {
+        if self.modify && !self.gmail {
+            return Err("Select Gmail before enabling changes.");
+        }
+        let scope = if self.modify { MODIFY } else { GMAIL };
         match (self.gmail, self.calendar) {
-            (true, true) => Ok(format!("{GMAIL} {CALENDAR}")),
-            (true, false) => Ok(GMAIL.into()),
+            (true, true) => Ok(format!("{scope} {CALENDAR}")),
+            (true, false) => Ok(scope.into()),
             (false, true) => Ok(CALENDAR.into()),
             _ => Err("Select at least one Google service."),
         }
@@ -261,6 +266,7 @@ mod tests {
     use super::*;
     const BOTH: Access = Access {
         gmail: true,
+        modify: false,
         calendar: true,
     };
 
@@ -293,10 +299,18 @@ mod tests {
     #[test]
     fn scopes_are_explicit() {
         assert!(BOTH.check(GMAIL).is_err());
+        assert!(BOTH.check(&format!("{MODIFY} {CALENDAR}")).is_err());
+        assert!(Access {
+            modify: true,
+            ..BOTH
+        }
+        .check(&format!("{MODIFY} {CALENDAR}"))
+        .is_ok());
         assert!(BOTH.check(&format!("{GMAIL} {CALENDAR} extra")).is_err());
         assert!(BOTH.check(&format!("{CALENDAR} {GMAIL}")).is_ok());
         assert!(Access {
             gmail: false,
+            modify: false,
             calendar: false
         }
         .scope()
@@ -304,6 +318,7 @@ mod tests {
         assert_eq!(
             Access {
                 gmail: true,
+                modify: false,
                 calendar: false
             }
             .scope()

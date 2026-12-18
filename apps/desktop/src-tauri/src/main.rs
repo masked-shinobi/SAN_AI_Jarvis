@@ -117,6 +117,27 @@ fn metrics(system: State<Mutex<System>>) -> (u64, u64, f32) {
     )
 }
 
+#[tauri::command]
+fn skill_history(
+    tasks: State<Tasks>,
+    action: String,
+) -> Result<Vec<san_core::skills::Revision>, &'static str> {
+    tasks.revisions(&action)
+}
+#[tauri::command]
+fn skill_save(
+    tasks: State<Tasks>,
+    action: String,
+    version: i64,
+    enabled: bool,
+) -> Result<(), &'static str> {
+    tasks.revise(&action, version, enabled)
+}
+#[tauri::command]
+async fn india_pm() -> Result<String, &'static str> {
+    san_core::skills::india_pm().await
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
@@ -173,6 +194,13 @@ fn main() {
             list_memories,
             read_chat,
             delete_memory,
+            skill_history,
+            skill_save,
+            india_pm,
+            google::skill_inbox,
+            google::skill_label,
+            google::skill_draft,
+            notion::skill_page,
             router_status,
             router_connect,
             router_clear,
