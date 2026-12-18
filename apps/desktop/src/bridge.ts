@@ -250,3 +250,72 @@ export const skillHistory = (action: string) =>
   invoke<{ version: number; enabled: boolean }[]>("skill_history", { action });
 export const skillSave = (action: string, version: number, enabled: boolean) =>
   invoke<void>("skill_save", { action, version, enabled });
+
+export type PlacementJob = {
+  company: string;
+  title: string;
+  salary: string;
+  kind: string;
+  priority: number;
+  stipend: string;
+  deadline: string;
+  visit: string;
+  status: string;
+  posted: string;
+};
+export type PlacementNotice = {
+  title: string;
+  sender: string;
+  category: string;
+  time: string;
+  body: string;
+};
+export type PlacementRound = {
+  company: string;
+  title: string;
+  applied: string;
+  status: string;
+  rounds: string[];
+};
+export type PlacementReport = {
+  checked_at: number;
+  first_check: boolean;
+  snapshot: {
+    open: PlacementJob[];
+    jobs: PlacementJob[];
+    notices: PlacementNotice[];
+    tracker: PlacementRound[];
+    limitations: string[];
+    open_ok: boolean;
+    jobs_ok: boolean;
+    notices_ok: boolean;
+    tracker_ok: boolean;
+  };
+  new_jobs: PlacementJob[];
+  new_notices: PlacementNotice[];
+  tracker_changes: PlacementRound[];
+};
+export type PlacementStatus = {
+  configured: boolean;
+  confirmed: boolean;
+  enabled: boolean;
+  browser_open: boolean;
+  checking: boolean;
+  resume: string | null;
+  error: string | null;
+  report: PlacementReport | null;
+};
+export const havelocStatus = () => invoke<PlacementStatus>("haveloc_status");
+export const havelocDriver = () => invoke<boolean>("haveloc_driver");
+export const havelocResume = () => invoke<string | null>("haveloc_resume");
+export const havelocLogin = () => invoke<void>("haveloc_login");
+export const havelocFinish = (confirm: boolean) =>
+  invoke<void>("haveloc_finish", { confirm });
+export const havelocSchedule = (enabled: boolean) =>
+  invoke<void>("haveloc_schedule", { enabled });
+export const havelocCheck = () => invoke<PlacementStatus>("haveloc_check");
+export const havelocChat = () => invoke<string>("haveloc_chat");
+export const havelocReview = (index: number, checkedAt: number) =>
+  invoke<void>("haveloc_review", { index, checkedAt });
+
+export const havelocAcknowledge = () => invoke<void>("haveloc_acknowledge");

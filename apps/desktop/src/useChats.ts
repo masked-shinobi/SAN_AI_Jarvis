@@ -48,6 +48,17 @@ export function isIntroduction(session: Session) {
 
 export function utility(session: Session) {
   if (session.excerpt) return;
+  if (
+    !session.plan &&
+    api.native &&
+    /(?:haveloc|placement portal|placement updates?|job tracker|new job postings)/i.test(
+      session.draft,
+    ) &&
+    /(?:check|show|fetch|any|updates?|status|notices?|jobs?|tracker)/i.test(
+      session.draft,
+    )
+  )
+    return "haveloc";
   const q = session.draft
     .toLowerCase()
     .replace(/[’']/g, "")
@@ -136,7 +147,13 @@ export function useChats() {
     messages.push({ role: "user", content: question });
     const turn: Turn = {
       question,
-      source: read?.label ?? (active.excerpt ? "Document excerpt" : undefined),
+      source:
+        read?.label ??
+        (tool === "haveloc"
+          ? "Haveloc · local data"
+          : active.excerpt
+            ? "Document excerpt"
+            : undefined),
       answer: "",
       model:
         read?.cloudModel ??
@@ -153,6 +170,8 @@ export function useChats() {
         timeStyle: "long",
       }).format(new Date());
       turn.state = "complete";
+    } else if (tool === "haveloc") {
+      turn.model = "Read only · Haveloc";
     } else if (tool === "pm") {
       turn.model = "PM India · Official source";
     } else if (introduction) {
@@ -202,6 +221,17 @@ export function useChats() {
               "I couldn’t verify this live. Check https://www.pmindia.gov.in/en/ directly.",
           );
         update("complete", answer);
+      } else if (tool === "haveloc") {
+        try {
+          update("complete", await api.havelocChat());
+        } catch (e) {
+          update(
+            "complete",
+            typeof e === "string"
+              ? e
+              : "Haveloc check unavailable. Open Integrations.",
+          );
+        }
       } else if (remote) {
         try {
           const answer = await api.routerChat(remote.id, question, plan);

@@ -20,6 +20,12 @@ pub struct Worker {
     failed: AtomicBool,
 }
 
+impl Worker {
+    pub fn wake(&self) {
+        let _ = self.wake.try_send(());
+    }
+}
+
 pub fn reveal(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -42,7 +48,7 @@ pub fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .default_window_icon()
         .ok_or("Missing SAN AI icon")?
         .clone();
-    TrayIconBuilder::new()
+    TrayIconBuilder::with_id("san-tray")
         .icon(icon)
         .tooltip("SAN AI · Local scheduler")
         .menu(&menu)
@@ -77,7 +83,7 @@ pub fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                     let _ = handle.emit("schedule-changed", ());
                 }
                 // Sleep indefinitely when paused or when no timed schedule is active.
-                if timed {
+                if crate::haveloc::tick(&handle) || timed {
                     if let Err(RecvTimeoutError::Disconnected) =
                         requests.recv_timeout(Duration::from_secs(20))
                     {

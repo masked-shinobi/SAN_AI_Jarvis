@@ -1,0 +1,54 @@
+.placement-panel {
+  display: grid;
+  gap: 14px;
+  max-width: 1000px;
+}
+.placement-panel fieldset {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line, #424752);
+  border-radius: 12px;
+  min-width: 0;
+}
+.placement-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.placement-panel h2,
+.placement-panel h3,
+.placement-panel p {
+  margin: 0;
+}
+.placement-muted {
+  opacity: 0.72;
+  font-size: 0.85rem;
+}
+.placement-summary,
+.placement-item {
+  border: 1px solid var(--line, #424752);
+  border-radius: 10px;
+  padding: 12px;
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.placement-item p,
+.placement-item span {
+  white-space: pre-wrap;
+}
+.placement-item button {
+  justify-self: start;
+}
+.placement-item summary {
+  cursor: pointer;
+}
+.placement-panel dialog section {
+  display: grid;
+  gap: 12px;
+}
+.placement-priority {
+  color: #ffc16d;
+}
