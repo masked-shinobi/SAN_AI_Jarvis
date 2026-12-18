@@ -44,7 +44,7 @@ impl Read {
             }) => serde_json::to_string(
                 &reads::mail(&client, &token, &query, unread, inbox, limit).await?,
             ),
-            Self::Preview(key) => {
+            Self::Preview(key) | Self::List(Filter::Preview { key, .. }) => {
                 serde_json::to_string(&reads::preview(&client, &token, &key).await?)
             }
             Self::List(Filter::Calendar { day, limit }) => {

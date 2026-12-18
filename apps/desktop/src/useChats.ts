@@ -4,6 +4,7 @@ import * as api from "./bridge";
 export type Turn = {
   question: string;
   source?: string;
+  mailRef?: number;
   answer: string;
   time: string;
   model: string;
@@ -97,7 +98,7 @@ export function useChats() {
     });
     // Keep any draft typed while waiting. A late IPC token must not reopen a resolved turn.
     let settled = false;
-    const update = (state: Turn["state"], token = "") => {
+    const update = (state: Turn["state"], token = "", mailRef?: number) => {
       setActive((old) => {
         const latest = old.turns.at(-1);
         if (old.id !== active.id || latest?.state !== "streaming") return old;
@@ -105,7 +106,7 @@ export function useChats() {
           ...old,
           turns: [
             ...turns,
-            { ...latest, state, answer: latest.answer + token },
+            { ...latest, state, mailRef, answer: latest.answer + token },
           ],
         };
       });
@@ -114,9 +115,13 @@ export function useChats() {
       const append = (token: string) => {
         if (!settled) update("streaming", token);
       };
-      if (read) await api.read(model, read.id, append);
-      else await api.send(model, messages, plan, append);
-      update("complete");
+      if (read) {
+        const mailRef = await api.read(model, read.id, read.summary, append);
+        update("complete", "", mailRef ?? undefined);
+      } else {
+        await api.send(model, messages, plan, append);
+        update("complete");
+      }
     } catch (error) {
       update("interrupted");
       throw error;

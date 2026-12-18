@@ -1,5 +1,5 @@
-use google::chat::{route, Intent, Pending, Proposal};
-use san_core::google::{self, Access, Account, Event, Mail, Preview};
+use google::chat::{route_with_context, Intent, Pending, Proposal};
+use san_core::google::{self, Access, Account, Event, Mail, MailContext, Preview};
 use san_core::ollama::Ollama;
 use tauri::ipc::Channel;
 use tauri::State;
@@ -17,6 +17,7 @@ pub struct Google {
     // Serialize reads with disconnect and bind previews to the last inbox list.
     ids: Mutex<Vec<String>>,
     pending: Mutex<Pending>,
+    last_mail: Mutex<Option<MailContext>>,
     cancel: Mutex<Option<oneshot::Sender<()>>>,
 }
 
@@ -77,6 +78,7 @@ pub async fn google_disconnect(state: State<'_, Google>) -> Result<(), &'static 
     let mut ids = state.ids.lock().await;
     ids.clear();
     state.pending.lock().await.clear();
+    state.last_mail.lock().await.take();
     #[cfg(windows)]
     return forget();
     #[cfg(not(windows))]
@@ -112,12 +114,22 @@ pub async fn chat_route(
     state: State<'_, Google>,
     prompt: String,
     midnights: [i64; 4],
+    previous: Option<u32>,
 ) -> Result<Option<Proposal>, String> {
-    match route(&prompt, midnights)? {
+    let _guard = state.ids.lock().await;
+    let intent = {
+        let mut recent = state.last_mail.lock().await;
+        if recent.as_ref().is_some_and(MailContext::expired) {
+            recent.take();
+        }
+        let context = recent.as_ref().filter(|c| c.matches(previous));
+        route_with_context(&prompt, midnights, context)?
+    };
+    match intent {
         Intent::Chat => Ok(None),
+        Intent::Notion => Ok(Some(Proposal::Notion)),
         Intent::Document => Ok(Some(Proposal::Document)),
         Intent::Google(plan) => {
-            let _guard = state.ids.lock().await;
             let access = saved()?
                 .ok_or("Connect Google in Integrations → Gmail & Calendar, then try again.")?
                 .access;
@@ -139,21 +151,29 @@ pub async fn chat_read(
     client: State<'_, Ollama>,
     id: u32,
     model: String,
+    summarize: bool,
     reply: Channel<String>,
-) -> Result<(), String> {
-    let guard = state.ids.lock().await;
+) -> Result<Option<u32>, String> {
+    let _guard = state.ids.lock().await;
     let plan = state.pending.lock().await.take(id)?;
+    let preview = plan.preview_number();
+    let mut next = None;
     client
         .approved_read(
             &model,
             plan.name(),
-            plan.summary,
-            async move {
-                let result = plan.fetch(account()?).await;
-                drop(guard);
-                result
-            },
+            summarize,
+            plan.fetch(account()?, id, &mut next),
             |text| reply.send(text.to_owned()).is_ok(),
         )
-        .await
+        .await?;
+    let mut last = state.last_mail.lock().await;
+    if let Some(number) = preview {
+        if let Some(c) = last.as_mut() {
+            c.select(number);
+        }
+    } else {
+        *last = next;
+    }
+    Ok(last.as_ref().map(MailContext::id))
 }

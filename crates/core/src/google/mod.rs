@@ -1,5 +1,7 @@
 //! Read-only, user-initiated Google operations. No model or WebView supplied URLs.
 pub mod chat;
+mod conversation;
+pub use conversation::MailContext;
 mod oauth;
 mod reads;
 mod tools;

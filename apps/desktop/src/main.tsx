@@ -94,7 +94,9 @@ function App() {
   const chats = useChats();
   const engine = useScheduler(setTasks);
   const [summarizing, setSummarizing] = useState(false);
-  const [googleOpen, setGoogleOpen] = useState(false);
+  const [connector, setConnector] = useState<"local" | "google" | "notion">(
+    "local",
+  );
   const busy = chats.busy || summarizing;
   const {
     active: { draft: prompt, plan },
@@ -192,9 +194,21 @@ function App() {
       return;
     }
     if (key === "workflows" || key === "logs") void engine.read(true);
-    setGoogleOpen(false);
+    setConnector("local");
     setScreen(key);
     if (key === "assistant") input.current?.focus();
+  }
+  function proposeTask(text: string) {
+    setEditing(undefined);
+    setError("");
+    setTitle(
+      text
+        .trim()
+        .replace(/\s+/g, " ")
+        .slice(0, 240)
+        .replace(/[\uD800-\uDBFF]$/, ""),
+    );
+    setModal("new");
   }
   async function change(task?: Task) {
     if (!task && !title.trim()) return;
@@ -233,14 +247,18 @@ function App() {
     routing.current = true;
     try {
       if (api.native && !plan && !draft.excerpt) {
-        const proposal = await api.route(prompt.trim());
+        const proposal = await api.route(
+          prompt.trim(),
+          draft.turns.at(-1)?.mailRef,
+        );
         if (draftNow.current !== draft) {
           if (proposal?.kind === "google")
             void api.discardRead(proposal.id).catch(() => {});
           return;
         }
-        if (proposal?.kind === "document") {
+        if (proposal?.kind === "document" || proposal?.kind === "notion") {
           navigate("integrations");
+          if (proposal.kind === "notion") setConnector("notion");
           return;
         }
         if (proposal?.kind === "google") {
@@ -370,7 +388,7 @@ function App() {
         <strong>
           <i /> SAN AI
         </strong>
-        <code>v0.7.0</code>
+        <code>v0.8.0</code>
         <span className="crumb">/　{label(screen)}</span>
         <button
           className="model"
@@ -621,7 +639,7 @@ function App() {
                   <button
                     onClick={() => {
                       navigate("integrations");
-                      setGoogleOpen(true);
+                      setConnector("google");
                     }}
                   >
                     {icon("queue")}Open Google
@@ -667,18 +685,7 @@ function App() {
               setModal("archive");
             }}
             forget={() => setModal("forget")}
-            save={(text) => {
-              setEditing(undefined);
-              setError("");
-              setTitle(
-                text
-                  .trim()
-                  .replace(/\s+/g, " ")
-                  .slice(0, 240)
-                  .replace(/[\uD800-\uDBFF]$/, ""),
-              );
-              setModal("new");
-            }}
+            save={proposeTask}
           />
         ) : (
           <section className="page">
@@ -715,8 +722,9 @@ function App() {
             )}
             {screen === "integrations" && (
               <Integrations
-                googleOpen={googleOpen}
-                setGoogleOpen={setGoogleOpen}
+                connector={connector}
+                setConnector={setConnector}
+                proposeTask={proposeTask}
                 model={model}
                 setSummarizing={setSummarizing}
                 draft={prompt}
@@ -933,11 +941,25 @@ function App() {
         <Dialog title="Allow one Google read?" close={dismissRead}>
           <p style={{ overflowWrap: "anywhere" }}>{approval.label}</p>
           <p>
-            Read sender and subject or event title and start time only.
+            {approval.preview
+              ? "Read up to 2,400 characters of plain text or a Gmail snippet. Attachments stay closed."
+              : "Read sender and subject or event title and start time only."}
             {approval.summary
-              ? " Local Ollama will summarize these fields."
+              ? " Local Ollama will summarize up to 2,000 bytes."
               : " No data goes to Ollama."}
           </p>
+          {model && (
+            <label className="pin-option">
+              <input
+                type="checkbox"
+                checked={approval.summary}
+                onChange={(e) =>
+                  setApproval({ ...approval, summary: e.target.checked })
+                }
+              />
+              Explain with {model} locally
+            </label>
+          )}
           <p>
             Visible in this chat until deleted or the app exits. Excluded from
             saved copies and future prompts.

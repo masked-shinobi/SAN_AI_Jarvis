@@ -166,8 +166,9 @@ export type GoogleRead = {
   id: number;
   label: string;
   summary: boolean;
+  preview?: boolean;
 };
-export function route(prompt: string) {
+export function route(prompt: string, previous?: number) {
   const now = new Date();
   // Compute each midnight separately so a DST change doesn't shift the end.
   const midnights = [-1, 0, 1, 2].map(
@@ -178,18 +179,34 @@ export function route(prompt: string) {
         now.getDate() + offset,
       ).getTime() / 1000,
   );
-  return invoke<GoogleRead | { kind: "document" } | null>("chat_route", {
-    prompt,
-    midnights,
-  });
+  return invoke<GoogleRead | { kind: "document" } | { kind: "notion" } | null>(
+    "chat_route",
+    {
+      prompt,
+      midnights,
+      previous: previous ?? null,
+    },
+  );
 }
 export const discardRead = (id: number) => invoke<void>("discard_read", { id });
 export function read(
   model: string,
   id: number,
+  summarize: boolean,
   append: (value: string) => void,
 ) {
   const reply = new Channel<string>();
   reply.onmessage = append;
-  return invoke<void>("chat_read", { id, model, reply });
+  return invoke<number | null>("chat_read", { id, model, summarize, reply });
 }
+
+export type NotionPage = { key: number; title: string };
+export type NotionExcerpt = { text: string; tasks: string[]; partial: boolean };
+export const notionStatus = () => invoke<boolean>("notion_status");
+export const notionConnect = () => invoke<boolean>("notion_connect");
+export const notionDisconnect = () => invoke<void>("notion_disconnect");
+export const notionClear = () => invoke<void>("notion_clear");
+export const notionSearch = (query: string) =>
+  invoke<NotionPage[]>("notion_search", { query });
+export const notionRead = (key: number) =>
+  invoke<NotionExcerpt>("notion_read", { key });

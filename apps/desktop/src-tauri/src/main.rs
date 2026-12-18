@@ -3,6 +3,7 @@
 mod agent;
 mod documents;
 mod google;
+mod notion;
 use san_core::{
     memory::{Entry, SavedTurn},
     ollama::{Message, Ollama},
@@ -104,6 +105,7 @@ fn main() {
             app.manage(Ollama::new()?);
             app.manage(san_core::documents::Documents::default());
             app.manage(google::Google::default());
+            app.manage(notion::Notion::default());
             app.manage(Mutex::new(System::new()));
             agent::start(app)
         })
@@ -114,6 +116,12 @@ fn main() {
             documents::read_document_once,
             documents::clear_document,
             google::google_status,
+            notion::notion_status,
+            notion::notion_connect,
+            notion::notion_disconnect,
+            notion::notion_clear,
+            notion::notion_search,
+            notion::notion_read,
             google::chat_route,
             google::chat_read,
             google::discard_read,
