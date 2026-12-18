@@ -15,6 +15,7 @@ pub struct Mail {
 
 #[derive(Serialize, Deserialize)]
 pub struct Preview {
+    pub(super) received: Option<String>,
     pub(super) text: String,
     pub(super) snippet: bool,
     pub(super) truncated: bool,
@@ -150,7 +151,13 @@ fn extract(data: &Value) -> Result<Preview> {
         return Err("No readable text in this email.");
     }
     let text = clean(value, 2400);
+    let received = data["internalDate"]
+        .as_str()
+        .and_then(|ms| ms.parse::<i64>().ok())
+        .and_then(|ms| OffsetDateTime::from_unix_timestamp(ms / 1000).ok())
+        .and_then(|date| date.format(&Rfc3339).ok());
     Ok(Preview {
+        received,
         truncated: text.len() < value.len(),
         text,
         snippet,
@@ -160,10 +167,10 @@ fn extract(data: &Value) -> Result<Preview> {
 pub(super) async fn preview(client: &Client, bearer: &str, key: &str) -> Result<Preview> {
     let url = format!("{MAIL}/{}", id(key)?);
     let data: Value = request(
-        client
-            .get(url)
-            .bearer_auth(bearer)
-            .query(&[("format", "full"), ("fields", "snippet,payload")]),
+        client.get(url).bearer_auth(bearer).query(&[
+            ("format", "full"),
+            ("fields", "snippet,payload,internalDate"),
+        ]),
         2 * 1024 * 1024,
     )
     .await?;
@@ -241,6 +248,13 @@ mod tests {
         assert_eq!(p.text, "hello");
         assert!(!p.truncated && !p.snippet);
         assert!(extract(&json!({})).is_err());
+        assert_eq!(
+            extract(&json!({"snippet":"test","internalDate":"1000"}))
+                .unwrap()
+                .received
+                .as_deref(),
+            Some("1970-01-01T00:00:01Z")
+        );
         let p = extract(&json!({"snippet":"🌍".repeat(2401)})).unwrap();
         assert!(p.snippet && p.truncated);
         assert_eq!(p.text.chars().count(), 2400);

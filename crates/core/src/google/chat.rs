@@ -85,16 +85,18 @@ fn mail_term(words: &[&str]) -> Result<String, &'static str> {
                 };
                 terms.clear();
             }
-            "ok" | "okay" | "update" | "updates" | "also" | "then" | "anything" | "else"
-            | "those" | "them" | "these" | "gmail" | "mail" | "mails" | "email" | "emails"
-            | "message" | "messages" | "inbox" | "unread" | "read" | "my" | "the" | "a" | "an"
-            | "with" | "in" | "show" | "get" | "give" | "me" | "check" | "search" | "look"
-            | "find" | "list" | "do" | "i" | "have" | "has" | "there" | "is" | "are" | "any"
-            | "did" | "receive" | "received" | "latest" | "recent" | "last" | "first" | "new"
-            | "please" | "can" | "you" | "what" | "what's" | "which" | "all" | "summarize"
-            | "summarise" | "summary" | "of" | "one" | "two" | "three" | "four" | "five"
-            | "six" | "seven" | "eight" | "nine" | "ten" | "today" | "today's" | "yesterday"
-            | "yesterday's" => (),
+            "fetch" | "that" | "come" | "came" | "arrived" | "pull" | "bring" | "got"
+            | "retrieve" | "just" | "tell" | "details" | "detailed" | "could" | "would"
+            | "recently" | "ok" | "okay" | "update" | "updates" | "also" | "then" | "anything"
+            | "else" | "those" | "them" | "these" | "gmail" | "mail" | "mails" | "email"
+            | "emails" | "message" | "messages" | "inbox" | "unread" | "read" | "my" | "the"
+            | "a" | "an" | "with" | "in" | "show" | "get" | "give" | "me" | "check" | "search"
+            | "look" | "find" | "list" | "do" | "i" | "have" | "has" | "there" | "is" | "are"
+            | "any" | "did" | "receive" | "received" | "latest" | "recent" | "last" | "first"
+            | "new" | "please" | "can" | "you" | "what" | "what's" | "which" | "all"
+            | "summarize" | "summarise" | "summary" | "of" | "one" | "two" | "three" | "four"
+            | "five" | "six" | "seven" | "eight" | "nine" | "ten" | "today" | "today's"
+            | "yesterday" | "yesterday's" => (),
             _ if word.parse::<usize>().is_ok() && terms.is_empty() && field.is_empty() => (),
             _ => terms.push(word),
         }
@@ -166,6 +168,14 @@ pub fn route_with_context(
     if (!follow
         && !has(&[
             "show",
+            "fetch",
+            "pull",
+            "arrived",
+            "came",
+            "received",
+            "bring",
+            "got",
+            "retrieve",
             "read",
             "get",
             "give",
@@ -542,6 +552,7 @@ impl ReadPlan {
         account: Account,
         id: u32,
         next: &mut Option<MailContext>,
+        details: bool,
     ) -> Result<String, String> {
         let rows: Vec<String> = match &self.filter {
             Filter::Preview { key, number } => {
@@ -553,11 +564,21 @@ impl ReadPlan {
                 } else {
                     "plain text"
                 };
-                return Ok(format!("Message #{number} ({kind})\n\n{}", preview.text));
+                return Ok(format!(
+                    "Message #{number} ({kind}) · {}\n\n{}",
+                    preview.received.as_deref().unwrap_or("Time unavailable"),
+                    preview.text
+                ));
             }
             Filter::Mail { query, unread, .. } => {
-                let mail: Vec<super::Mail> =
-                    tools::run(account, tools::Read::List(self.filter.clone())).await?;
+                let (mail, previews): (Vec<super::Mail>, Vec<String>) = if details {
+                    tools::run(account, tools::Read::Digest(self.filter.clone())).await?
+                } else {
+                    (
+                        tools::run(account, tools::Read::List(self.filter.clone())).await?,
+                        Vec::new(),
+                    )
+                };
                 if !mail.is_empty() {
                     let mut ctx = MailContext::new(id, &mail, query);
                     ctx.repeat = Some(self.clone());
@@ -566,7 +587,11 @@ impl ReadPlan {
                 let hiring = ["interview", "assessment", "assignment"]
                     .iter()
                     .any(|s| query.contains(s));
-                return Ok(answer(&mail, *unread, hiring));
+                let mut result = answer(&mail, *unread, hiring);
+                for (i, text) in previews.iter().enumerate() {
+                    result.push_str(&format!("\n\n#{} · {text}", i + 1));
+                }
+                return Ok(result);
             }
             calendar_filter @ Filter::Calendar { .. } => {
                 let events: Vec<super::Event> =
@@ -603,6 +628,7 @@ pub enum Proposal {
         label: String,
         summary: bool,
         preview: bool,
+        gmail: bool,
     },
 }
 
@@ -620,6 +646,7 @@ impl Pending {
             label: plan.label.clone(),
             summary: plan.summary,
             preview: plan.preview_number().is_some(),
+            gmail: plan.name().starts_with("gmail_"),
         };
         self.plan = Some(plan);
         result
@@ -734,6 +761,15 @@ mod tests {
     }
     #[test]
     fn chat_regressions() {
+        for prompt in [
+            "ok can you fetch me the mails that has come",
+            "Fetch my emails",
+            "What mails came recently?",
+        ] {
+            assert!(
+                matches!(plan(prompt).filter,Filter::Mail{query,inbox:true,..} if query.is_empty())
+            );
+        }
         assert_eq!(
             plan("from my mail is there any internshala mail").filter,
             Filter::Mail {
@@ -797,6 +833,7 @@ mod tests {
         let access = super::super::Access {
             calendar: true,
             gmail: false,
+            modify: false,
         };
         let now = OffsetDateTime::now_utc().unix_timestamp();
         let days = [now - 86400, now, now + 82800, now + 169200];

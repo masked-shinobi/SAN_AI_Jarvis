@@ -46,6 +46,32 @@ export function isIntroduction(session: Session) {
   );
 }
 
+export function utility(session: Session) {
+  if (session.excerpt) return;
+  const q = session.draft
+    .toLowerCase()
+    .replace(/[’']/g, "")
+    .replace(/[?.,!]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(
+      /^(?:ok |okay |hey |please )?(?:(?:can|could|would) (?:you|u) )?(?:(?:tell|give|show|say|fetch)(?: me)? |may i know )?/,
+      "",
+    );
+  if (
+    /^(?:(?:what is |whats |what |show )?(?:the )?(?:current |local |system )?(?:time|date|date and time|time and date)(?: is it)?(?: right now| now| today)?|todays date)(?: please)?$/.test(
+      q,
+    )
+  )
+    return "clock";
+  if (
+    /^(?:who is |whos |name )?(?:the )?(?:current )?(?:prime minister|pm) of india(?: now| today)?$/.test(
+      q,
+    )
+  )
+    return "pm";
+}
+
 export function useChats() {
   const serial = useRef(1);
   const [active, setActive] = useState(() => blank(1));
@@ -89,8 +115,13 @@ export function useChats() {
     const question = active.draft.trim();
     const remote =
       !read && !active.excerpt && route?.mode !== "Local" ? route : undefined;
+    const tool = !read && utility(active);
     const introduction = !read && isIntroduction(active);
-    if (busy || !question || (!model && !read && !remote && !introduction))
+    if (
+      busy ||
+      !question ||
+      (!model && !read && !remote && !introduction && !tool)
+    )
       return;
     const { turns, plan } = active;
     const messages: api.Message[] = (
@@ -107,12 +138,24 @@ export function useChats() {
       question,
       source: read?.label ?? (active.excerpt ? "Document excerpt" : undefined),
       answer: "",
-      model: remote?.id ?? (read && !read.summary ? "Read only" : model),
+      model:
+        read?.cloudModel ??
+        remote?.id ??
+        (read && !read.summary ? "Read only" : model),
       plan,
       time: new Date().toLocaleTimeString(),
       state: "streaming",
     };
-    if (introduction) {
+    if (tool === "clock") {
+      turn.model = "Device clock";
+      turn.answer = new Intl.DateTimeFormat(undefined, {
+        dateStyle: "full",
+        timeStyle: "long",
+      }).format(new Date());
+      turn.state = "complete";
+    } else if (tool === "pm") {
+      turn.model = "PM India · Official source";
+    } else if (introduction) {
       turn.model = "Built-in";
       turn.answer =
         "I’m SAN AI, your personal desktop assistant. I can help you plan tasks, explain code and summarize documents. With your approval, I can also check your connected Gmail and Calendar.";
@@ -124,7 +167,7 @@ export function useChats() {
       excerpt: false,
       turns: [...turns, turn],
     });
-    if (introduction) return;
+    if (turn.state === "complete") return;
     // Keep any draft typed while waiting. A late IPC token must not reopen a resolved turn.
     let settled = false;
     let used = turn.model;
@@ -151,7 +194,15 @@ export function useChats() {
       const append = (token: string) => {
         if (!settled) update("streaming", token);
       };
-      if (remote) {
+      if (tool === "pm") {
+        const answer = await api
+          .indiaPM()
+          .catch(
+            () =>
+              "I couldn’t verify this live. Check https://www.pmindia.gov.in/en/ directly.",
+          );
+        update("complete", answer);
+      } else if (remote) {
         try {
           const answer = await api.routerChat(remote.id, question, plan);
           update("complete", answer);
@@ -168,7 +219,7 @@ export function useChats() {
           update("complete");
         }
       } else if (read) {
-        const mailRef = await api.read(model, read.id, read.summary, append);
+        const mailRef = await api.read(model, read, append);
         update("complete", "", mailRef ?? undefined);
       } else {
         await api.send(model, messages, plan, append);

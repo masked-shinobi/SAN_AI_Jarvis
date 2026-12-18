@@ -1,13 +1,13 @@
-//! Read-only Notion connection. Only native code knows the token and page IDs.
+//! Scoped Notion connection. Only native code knows the token and page IDs.
 use reqwest::{Client, RequestBuilder};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::Duration;
 
 type Result<T> = std::result::Result<T, &'static str>;
-const NETWORK: &str = "Could not read Notion. Check your connection and try again.";
+const NETWORK: &str = "Could not confirm the Notion request. Check the page before retrying.";
 const INVALID: &str = "Unexpected or oversized Notion response.";
-const ACCESS: &str = "Check your Notion token, Read content permission and shared pages.";
+const ACCESS: &str = "Check your Notion token, page capabilities and shared pages.";
 const VERSION: &str = "2025-09-03";
 
 #[derive(Serialize, Deserialize)]
@@ -107,7 +107,57 @@ impl Token {
         Ok(Self(value.into()))
     }
 }
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Change {
+    Append,
+    Todo,
+    Rename,
+}
+
+fn change_body(action: Change, text: &str) -> Result<Value> {
+    let text = text.trim();
+    if text.is_empty() || text.chars().count() > 1800 || text.contains('\0') {
+        return Err("Enter 1–1,800 characters.");
+    }
+    let rich = json!([{"type":"text","text":{"content":text}}]);
+    Ok(match action {
+        Change::Append => {
+            json!({"children":[{"object":"block","type":"paragraph","paragraph":{"rich_text":rich}}]})
+        }
+        Change::Todo => {
+            json!({"children":[{"object":"block","type":"to_do","to_do":{"rich_text":rich,"checked":false}}]})
+        }
+        Change::Rename => {
+            if text.chars().count() > 160 || text.chars().any(char::is_control) {
+                return Err("Use one title of up to 160 characters.");
+            }
+            json!({"properties":{"title":{"type":"title","title":rich}}})
+        }
+    })
+}
+
 impl Pages {
+    pub async fn change(
+        &mut self,
+        token: Token,
+        key: u32,
+        action: Change,
+        text: &str,
+    ) -> Result<()> {
+        let id = self.take(key)?;
+        let path = if matches!(action, Change::Rename) {
+            format!("pages/{id}")
+        } else {
+            format!("blocks/{id}/children")
+        };
+        let body = change_body(action, text)?;
+        let req = client()?
+            .patch(format!("https://api.notion.com/v1/{path}"))
+            .json(&body);
+        request(req, &token).await?;
+        Ok(())
+    }
     pub fn clear(&mut self) {
         self.allowed.clear();
     }
@@ -222,6 +272,16 @@ fn excerpt(data: &Value) -> Result<Excerpt> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn controlled_page_changes() {
+        assert!(change_body(Change::Rename, "a\nb").is_err());
+        assert!(change_body(Change::Todo, "  ").is_err());
+        assert_eq!(
+            change_body(Change::Append, "text").unwrap()["children"][0]["type"],
+            "paragraph"
+        );
+        assert!(serde_json::from_str::<Change>("\"delete\"").is_err());
+    }
     #[test]
     fn only_latest_page_keys_can_be_used_once() {
         let mut pages = Pages::default();

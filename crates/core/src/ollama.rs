@@ -203,6 +203,32 @@ impl Ollama {
         self.stream(&model, input, 512, emit).await
     }
 
+    pub async fn cloud_mail(
+        &self,
+        model: &str,
+        read: impl Future<Output = Result<String, String>>,
+        emit: impl Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        self.exclusive(async {
+            let data = read.await?;
+            if !data.starts_with("I didn’t find ") && !data.is_empty() {
+                let summary = crate::openrouter::digest(model, &data)
+                    .await
+                    .unwrap_or_else(|_| {
+                        "Cloud summary unavailable. Check the Gmail evidence below.".into()
+                    });
+                if !emit(&format!("{summary}\n\nGmail evidence\n")) {
+                    return Err("Chat closed.".into());
+                }
+            }
+            if !emit(&data) {
+                return Err("Chat closed.".into());
+            }
+            Ok(())
+        })
+        .await
+    }
+
     // Plain lists require no inference. Only an explicit summary may request one
     // zero-argument tool call, before any Google content reaches the model.
     pub async fn approved_read(

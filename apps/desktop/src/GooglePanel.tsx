@@ -33,7 +33,11 @@ type Selection = { mail: api.Mail; preview: api.MailPreview };
 
 export function GooglePanel({ model, busy, setSummarizing, say }: GoogleProps) {
   const [access, setAccess] = useState<api.GoogleAccess | null>(null);
-  const [choice, setChoice] = useState({ gmail: false, calendar: false });
+  const [choice, setChoice] = useState({
+    gmail: false,
+    calendar: false,
+    modify: false,
+  });
   const [working, setWorking] = useState(
     api.native ? "Checking connection…" : "",
   );
@@ -119,7 +123,7 @@ export function GooglePanel({ model, busy, setSummarizing, say }: GoogleProps) {
     await api.googleDisconnect();
     clear();
     setAccess(null);
-    setChoice({ gmail: false, calendar: false });
+    setChoice({ gmail: false, calendar: false, modify: false });
     say("Google disconnected locally");
   }
   async function unread() {
@@ -164,7 +168,8 @@ export function GooglePanel({ model, busy, setSummarizing, say }: GoogleProps) {
             <div>
               <h2>Google</h2>
               <code className={access ? "doc-connected" : ""}>
-                {access ? "Connected · " : "MCP · "}Read only
+                {access ? "Connected · " : "MCP · "}
+                {access?.modify ? "Gmail changes enabled" : "Read only"}
               </code>
             </div>
           </div>
@@ -192,7 +197,11 @@ export function GooglePanel({ model, busy, setSummarizing, say }: GoogleProps) {
                   checked={choice.gmail}
                   disabled={blocked}
                   onChange={(e) =>
-                    setChoice({ ...choice, gmail: e.target.checked })
+                    setChoice({
+                      ...choice,
+                      gmail: e.target.checked,
+                      modify: false,
+                    })
                   }
                 />
                 <span>
@@ -214,6 +223,23 @@ export function GooglePanel({ model, busy, setSummarizing, say }: GoogleProps) {
                   your primary calendar.
                 </span>
               </label>
+              {choice.gmail && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={choice.modify}
+                    disabled={blocked}
+                    onChange={(e) =>
+                      setChoice({ ...choice, modify: e.target.checked })
+                    }
+                  />
+                  <span>
+                    <strong>Gmail changes</strong>Optional. Google grants broad
+                    mail access. Skills can save unsent drafts, star messages
+                    and change read status after review.
+                  </span>
+                </label>
+              )}
             </div>
             {working === connecting ? (
               <button
@@ -395,8 +421,9 @@ export function GooglePanel({ model, busy, setSummarizing, say }: GoogleProps) {
               <h3>On demand</h3>
               <p>
                 Use these buttons or approve a read in Ask or Daily briefing.
-                Chat results stay in the session. SAN AI cannot send mail, mark
-                it read or edit events. Leaving this tab clears the view.
+                Chat results stay in the session. Use Skills for reviewed
+                changes. SAN AI cannot send mail or edit events. Leaving this
+                tab clears the view.
               </p>
             </div>
             {access.gmail && (
@@ -416,7 +443,7 @@ export function GooglePanel({ model, busy, setSummarizing, say }: GoogleProps) {
           <p>
             {access
               ? "Disconnect removes local credentials. Reconnect to change services. To revoke consent, remove this app in your Google Account connections."
-              : "Sign-in is saved for your Windows user. Google reads require internet. Your AI runs locally."}
+              : "Sign-in is saved for your Windows user. Google reads require internet. Cloud summaries require separate approval."}
           </p>
         </div>
       </article>

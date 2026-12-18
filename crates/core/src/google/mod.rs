@@ -1,5 +1,6 @@
-//! Read-only, user-initiated Google operations. No model or WebView supplied URLs.
+//! Scoped, user-initiated Google operations. No model or WebView supplied URLs.
 pub mod briefing;
+pub mod changes;
 pub mod chat;
 mod conversation;
 pub use conversation::MailContext;
@@ -27,6 +28,8 @@ const LIMITED: &str = "Google response too large for this preview.";
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Access {
     pub gmail: bool,
+    #[serde(default)]
+    pub modify: bool,
     pub calendar: bool,
 }
 

@@ -1,0 +1,95 @@
+.skills {
+  display: grid;
+  grid-template-columns: minmax(175px, 1fr) minmax(0, 2.4fr);
+  gap: 20px;
+  align-items: start;
+}
+.skills aside section,
+.skills fieldset,
+.skills article {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.skills aside section {
+  gap: 5px;
+  margin-bottom: 20px;
+}
+.skills aside h3 {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.skills button[aria-pressed] {
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  height: auto;
+  min-height: 38px;
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+.skills button[aria-pressed="true"] {
+  color: #9ad3ff;
+  background: #103557;
+}
+.skills article {
+  padding: 22px;
+}
+.skills fieldset {
+  border: 0;
+  padding: 0;
+}
+.skills fieldset label {
+  display: grid;
+  gap: 8px;
+}
+.skills p {
+  line-height: 1.6;
+  color: var(--muted);
+}
+.skills summary {
+  cursor: pointer;
+  color: var(--blue);
+}
+.skills details {
+  border-block: 1px solid var(--line);
+  padding: 14px 0;
+}
+.skills details > *:not(summary) {
+  margin-top: 12px;
+}
+.skills pre,
+.skills textarea,
+.reply pre {
+  padding: 14px;
+  max-height: 35vh;
+  overflow: auto;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.skills pre,
+.reply pre {
+  font-family: var(--mono);
+}
+.skills textarea {
+  resize: vertical;
+  width: 100%;
+}
+.skills dialog strong {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 900px) {
+  .skills {
+    grid-template-columns: 1fr;
+  }
+  .skills aside section {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+}

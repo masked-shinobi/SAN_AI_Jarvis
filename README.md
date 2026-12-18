@@ -31,6 +31,18 @@ The first run downloads build dependencies. The app does not download models. It
 4. Press Enter or Send to share the current message directly with OpenRouter and the selected provider. Previous turns stay on this PC. Keep secrets out of drafts, including pasted text, notes and task titles. Switch to Local for private chat. Try “Explain a stack in one sentence” to test inference. SAN AI answers simple introductions on this PC without using a model.
 5. Free models have variable availability and quotas. Auto retries locally on service or quota errors if Ollama has a selected model. Cloud never retries locally. **Remove key** clears this PC's copy. Revoke compromised keys on OpenRouter.
 
+## Skills & Scripts
+
+In Ask, try “Can you tell me the time now?” for the Windows clock, or “Who is the prime minister of India?” for a lookup on the [official PMO site](https://www.pmindia.gov.in/en/). This is one public lookup. Other general questions do not have live web search. If the site is offline or its profile markup changes, verify on the site directly.
+
+“Fetch me the mails that have come” opens a Gmail read request. It can include up to five plain-text previews or snippets of 900 characters each and their timestamps. In Cloud or Auto, **Read and share once** sends the displayed scope to OpenRouter and its model provider for a summary of purposes, actions and deadlines. Provider data policies apply. Uncheck cloud sharing to keep results out of OpenRouter. Uncheck previews for headers only. Use “Read #2” to inspect up to 2,400 characters. Check the evidence before acting. Attachments and linked content are excluded.
+
+Use **Skills & Scripts** or ask “Star a Gmail message”, “Create a Gmail draft”, “Add a to-do to Notion” or “Rename a Notion page”. Requests open a form. Select the exact target and enter any text yourself. Review the change, then cancel or confirm one run. Check the service before retrying after an error. App scripts cannot send or delete messages, delete pages, run shell commands or act unattended.
+
+- **Gmail** supports recipient-free drafts, mark read or unread, star or unstar on one of the five latest inbox messages. Existing read-only connections can use the digest without reconnecting. For changes, enable the Gmail API and add `https://www.googleapis.com/auth/gmail.modify` under Google Auth Platform → Data Access. Disconnect Google in SAN AI, choose Gmail and **Gmail changes**, reselect Calendar if desired, then authorize with your desktop JSON. The Google grant includes sending permission even though SAN AI exposes no send operation.
+- **Notion** supports adding paragraphs and unchecked to-dos, plus page title changes. Enable the corresponding capabilities below. In Cloud or Auto you can explicitly share a visible page preview with OpenRouter for one summary. Adding an excerpt to a draft still uses local Ollama.
+- **Review script and policy** shows a fixed action definition. Disable or enable manual runs and save a new version. Load a prior policy and save to restore it. Each script keeps its last 20 policy revisions locally, without target or message content.
+
 ## Ask about connected data
 
 Use **Ask** for one source at a time. Check the proposed search before choosing **Allow one read**. Cancel keeps your draft. **Plan** never requests a read.
@@ -54,7 +66,7 @@ The router recognizes short English requests. Check the displayed filter and rep
 
 The lead sentence uses subject lines to suggest what to open first. An incomplete application or an interview opportunity does not establish a scheduled interview. Recruitment searches can also match the body of a message. Confirm details in the original email.
 
-Plain lists work with Ollama stopped. For a conversational explanation, tick **Explain with** in the approval dialog or ask for a summary. A message preview shows up to 2,400 characters or a snippet. A summary sends at most 2,000 bytes of the approved result to the selected local model. A deadline beyond that excerpt can be missed. Check the original records before acting on a summary. Text inside a message, event or document can mislead the model.
+Plain lists work with Ollama stopped. For a conversational explanation, tick **Explain with** in the approval dialog or ask for a summary. A message preview shows up to 2,400 characters or a snippet. A local summary sends at most 2,000 bytes of the approved result to the selected local model. A deadline beyond that excerpt can be missed. Check the original records before acting on a summary. Text inside a message, event or document can mislead the model.
 
 Private turns stay visible until you delete the chat or quit the app. The tray keeps sessions open. Disconnecting prevents new reads and leaves existing chat results visible. Private turns stay out of subsequent prompts, activity logs and saved chat copies. Text you manually copy into a new message follows ordinary chat rules.
 
@@ -78,7 +90,7 @@ You can choose Gmail, Calendar or both. Use your own Google Cloud project for pe
 6. **Upcoming events** lists up to ten current or upcoming events from the primary calendar. Timed events appear in laptop time. All-day dates keep their original calendar day. Neither service needs Ollama to display data.
 7. **Clear** or leave the Google tab to clear displayed results. **Disconnect** deletes the saved local credential. To withdraw Google consent as well, remove the app in [Google Account connections](https://myaccount.google.com/connections). Disconnect and reconnect to switch accounts, change scopes or renew an expired grant. Testing grants may expire quickly.
 
-The requested scopes are `https://www.googleapis.com/auth/gmail.readonly` and `https://www.googleapis.com/auth/calendar.events.readonly`. The connector never sends mail, marks messages read or changes events. Briefing schedules queue a request for review. This preview has no unattended Google reads, external MCP servers or WhatsApp access.
+The default read scopes are `https://www.googleapis.com/auth/gmail.readonly` and `https://www.googleapis.com/auth/calendar.events.readonly`. Optional Gmail changes replace the Gmail read scope with gmail.modify. SAN AI cannot send emails or change events. Briefing schedules queue a request for review. This preview has no unattended Google reads, external MCP servers or WhatsApp access.
 
 For **Access denied**, verify that the signed-in account is a test user and each selected API is enabled in the same project as the desktop client. For a connection timeout, make sure your default browser can reach the app's temporary loopback address. If your network requires a proxy, the direct Google connection may fail. Other local functions remain available.
 
@@ -86,11 +98,11 @@ For **Access denied**, verify that the signed-in account is a test user and each
 
 Skip this section if you only want Gmail. Existing Google credentials work unchanged while valid.
 
-1. Create an [internal Notion connection](https://developers.notion.com/guides/connections-and-tokens/internal-connections) for a workspace you manage. Select **Read content** only and grant access to the pages you want available. Check inherited child-page access.
+1. Create an [internal Notion connection](https://developers.notion.com/guides/connections-and-tokens/internal-connections) for a workspace you manage. Select **Read content** for previews. Optionally enable **Insert content** for new blocks and **Update content** for renames. Grant access to the pages you want available. Check inherited child-page access.
 2. Save only its secret in a temporary, private local UTF-8 file named `notion.token` outside this repository and any synced folder. In Notepad choose **All files** so Windows does not append .txt. Never paste a token into chat.
 3. Open **Integrations → Notion → Choose .token file**. SAN AI verifies the connection and stores the token separately in Windows Credential Manager. Remove the temporary file after connecting.
 4. Search by title, then click a result to read one page. The preview covers up to 30 top-level blocks. Nested items, embedded files and databases are skipped. Select text and choose **Add selection to draft** to review it before sending to local Ollama.
-5. Choose **Draft task** for an unchecked to-do. Edit and explicitly save a local copy, or cancel. No data is written back to Notion. Leaving the panel clears the preview. Disconnect deletes the local credential. Revoke the connection in Notion to invalidate the original token.
+5. Choose **Draft task** for an unchecked to-do. Edit and explicitly save a local copy, or cancel. This local task does not change Notion. Leaving the panel clears the preview. Disconnect deletes the local credential. Revoke the connection in Notion to invalidate the original token.
 
 ## Daily briefing
 
@@ -110,7 +122,7 @@ Skip this section if you only want Gmail. Existing Google credentials work uncha
 5. For an optional background start at Windows sign-in, keep the EXE in a stable location and enable **Settings → Background agent**. Turn the option off before moving or replacing it, then enable it again from the new copy. No administrator launch is required.
 6. Pause one schedule or all schedules. Timed runs follow their missed-run setting when resumed. Removing a schedule cancels pending approvals and keeps previously created tasks. To change a schedule's title or permission, remove it and create a new one.
 
-Scheduling works without Ollama. The scheduler creates local tasks or queues briefing requests. It cannot run scripts, send messages or call Google tools on its own. Planned modules are marked Later. Closing the window exits the app. Activity, drafts and unsaved chat sessions clear on exit. Schedules, run records, tasks, notes and saved chat copies remain in the same unencrypted SQLite database under the app's local data directory on this device. Avoid entering secrets.
+Scheduling works without Ollama. The scheduler creates local tasks or queues briefing requests. It cannot run scripts, send messages or call Google tools on its own. Closing the window exits the app. Activity, drafts and unsaved chat sessions clear on exit. Schedules, run records, tasks, notes and saved chat copies remain in the same unencrypted SQLite database under the app's local data directory on this device. Avoid entering secrets.
 
 ## Build and test
 

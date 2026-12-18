@@ -66,3 +66,29 @@ pub async fn notion_search(
 pub async fn notion_read(state: State<'_, Notion>, key: u32) -> Result<Excerpt, &'static str> {
     state.0.lock().await.read(token()?, key).await
 }
+
+#[tauri::command]
+pub async fn skill_page(
+    tasks: State<'_, san_core::Tasks>,
+    version: i64,
+    state: State<'_, Notion>,
+    key: u32,
+    action: san_core::notion::Change,
+    text: String,
+) -> Result<(), &'static str> {
+    use san_core::notion::Change;
+    tasks.allow_skill(
+        match &action {
+            Change::Append => "append",
+            Change::Todo => "todo",
+            Change::Rename => "rename",
+        },
+        version,
+    )?;
+    state
+        .0
+        .lock()
+        .await
+        .change(token()?, key, action, &text)
+        .await
+}

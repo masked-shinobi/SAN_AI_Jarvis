@@ -16,12 +16,14 @@ use super::chat::Filter;
 
 pub(super) enum Read {
     List(Filter),
+    Digest(Filter),
     Preview(String),
 }
 impl Read {
     fn name(&self) -> &'static str {
         match self {
             Self::List(filter) => filter.name(),
+            Self::Digest(_) => "gmail_digest",
             Self::Preview(_) => "gmail_preview",
         }
     }
@@ -36,6 +38,38 @@ impl Read {
         let client = http()?;
         let token = account.bearer(&client).await?;
         match self {
+            Self::Digest(Filter::Mail {
+                query,
+                unread,
+                inbox,
+                limit,
+            }) => {
+                let mail = reads::mail(&client, &token, &query, unread, inbox, limit).await?;
+                let mut previews = Vec::new();
+                for row in &mail {
+                    let text = match reads::preview(&client, &token, &row.id).await {
+                        Ok(p) => {
+                            let partial = p.truncated || p.text.chars().count() > 900;
+                            let kind = if p.snippet {
+                                "Snippet"
+                            } else if partial {
+                                "Partial text"
+                            } else {
+                                "Message"
+                            };
+                            format!(
+                                "{kind} · {}\n{}",
+                                p.received.as_deref().unwrap_or("Time unavailable"),
+                                p.text.chars().take(900).collect::<String>()
+                            )
+                        }
+                        Err(_) => "Preview unavailable. Open in Gmail to check details.".to_owned(),
+                    };
+                    previews.push(text);
+                }
+                serde_json::to_string(&(mail, previews))
+            }
+            Self::Digest(_) => return Err(INVALID),
             Self::List(Filter::Mail {
                 query,
                 unread,
