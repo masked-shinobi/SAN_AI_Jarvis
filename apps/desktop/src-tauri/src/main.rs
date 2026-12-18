@@ -116,6 +116,7 @@ fn main() {
             documents::read_document_once,
             documents::clear_document,
             google::google_status,
+            google::open_briefing,
             notion::notion_status,
             notion::notion_connect,
             notion::notion_disconnect,

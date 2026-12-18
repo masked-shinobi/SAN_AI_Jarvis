@@ -1,0 +1,126 @@
+.brief-sources,
+.brief-result,
+.brief-plan,
+.brief-columns section,
+.brief-columns section > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.brief-sources,
+.brief-plan {
+  background: var(--bg);
+  border-radius: 9px;
+  padding: 14px;
+}
+.brief-sources select {
+  width: 100%;
+}
+.brief-sources strong,
+.brief-columns h3 {
+  font-size: 13px;
+}
+.brief-result {
+  background: var(--layer);
+  gap: 16px;
+  padding: 18px;
+}
+.brief-result header,
+.brief-stats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.brief-stats span {
+  color: var(--teal);
+  font: 11px var(--mono);
+  padding: 6px 9px;
+  background: #0d292a;
+  border-radius: 6px;
+}
+.brief-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(218px, 100%), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.brief-columns section {
+  overflow-wrap: anywhere;
+  align-content: start;
+}
+.brief-columns section > div {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  gap: 6px;
+}
+.brief-columns button {
+  color: #91c8ff;
+  justify-self: start;
+  padding: 4px 0;
+  font-size: 12px;
+}
+.brief-columns ol {
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.55;
+}
+.brief-columns li {
+  padding-bottom: 8px;
+}
+.brief-result p {
+  font-size: 12px;
+}
+.brief-result .brief-answer {
+  color: var(--text);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.brief-result [role="alert"] {
+  color: #ffbe91;
+}
+.brief-result h2 {
+  margin-top: 6px;
+}
+.brief-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.schedule-source,
+.schedule-timing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-content: start;
+}
+.studio-grid.studio-brief {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 1080px) {
+  .studio-brief .schedule-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+  .studio-brief .schedule-form > .cadence {
+    grid-column: 1/-1;
+    justify-self: start;
+    min-width: 315px;
+  }
+  .studio-brief .schedule-timing {
+    gap: 10px;
+  }
+  .studio-brief .brief-sources {
+    align-content: space-between;
+    flex: 1;
+  }
+  .studio-brief .schedule-source {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+}

@@ -8,7 +8,7 @@ export interface GoogleProps {
   say: (event: string) => void;
 }
 
-function starts(event: api.CalendarEvent) {
+export function starts(event: api.CalendarEvent) {
   // A calendar date is a civil day. Never shift it across zones.
   const date = new Date(event.allDay ? event.start + "T00:00:00" : event.start);
   if (!Number.isFinite(date.valueOf())) return event.start;
@@ -394,9 +394,9 @@ export function GooglePanel({ model, busy, setSummarizing, say }: GoogleProps) {
             <div>
               <h3>On demand</h3>
               <p>
-                Use these buttons or approve one read in Ask. Chat results stay
-                in the session. SAN AI cannot send mail, mark it read or edit
-                events. Leaving this tab clears the view.
+                Use these buttons or approve a read in Ask or Daily briefing.
+                Chat results stay in the session. SAN AI cannot send mail, mark
+                it read or edit events. Leaving this tab clears the view.
               </p>
             </div>
             {access.gmail && (

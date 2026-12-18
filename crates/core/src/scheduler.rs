@@ -1,6 +1,6 @@
 //! Local task schedules. Only this module converts a due occurrence into a task.
 //! There is no command or model-generated action field in a schedule.
-use crate::{valid_title, Tasks};
+use crate::{google::briefing::Sources, valid_title, Tasks};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +17,8 @@ pub struct ScheduleInput {
     first: String,
     approval: bool,
     recover: bool,
+    #[serde(default)]
+    briefing: Option<Sources>,
 }
 #[derive(Serialize)]
 pub struct Schedule {
@@ -27,6 +29,7 @@ pub struct Schedule {
     approval: bool,
     recover: bool,
     enabled: bool,
+    briefing: Option<Sources>,
 }
 #[derive(Serialize)]
 pub struct Run {
@@ -37,6 +40,7 @@ pub struct Run {
     outcome: String,
     late: bool,
     omitted: i64,
+    briefing: Option<String>,
 }
 #[derive(Serialize)]
 pub struct Board {
@@ -80,7 +84,7 @@ impl Tasks {
         let mut stmt = db
             .prepare(
                 "SELECT id,title,cadence,strftime('%Y-%m-%d %H:%M',next_min*60,'unixepoch'),
-             approval,recover,enabled FROM schedules ORDER BY next_min IS NULL,next_min,id",
+             approval,recover,enabled,(SELECT sources FROM briefing_schedules WHERE schedule_id=schedules.id) FROM schedules ORDER BY next_min IS NULL,next_min,id",
             )
             .map_err(|_| ERROR)?;
         let schedules = stmt
@@ -93,6 +97,12 @@ impl Tasks {
                     approval: r.get(4)?,
                     recover: r.get(5)?,
                     enabled: r.get(6)?,
+                    briefing: r
+                        .get::<_, Option<String>>(7)?
+                        .map(|json| {
+                            serde_json::from_str(&json).map_err(|_| rusqlite::Error::InvalidQuery)
+                        })
+                        .transpose()?,
                 })
             })
             .map_err(|_| ERROR)?
@@ -100,7 +110,7 @@ impl Tasks {
             .map_err(|_| ERROR)?;
         let mut stmt=db.prepare(
             "SELECT id,schedule_id,strftime('%Y-%m-%d %H:%M',due*60,'unixepoch'),
-             datetime(updated,'localtime'),outcome,late,omitted FROM schedule_runs
+             datetime(updated,'localtime'),outcome,late,omitted,(SELECT status FROM briefing_runs WHERE run_id=schedule_runs.id) FROM schedule_runs
              WHERE outcome='pending' OR id IN (SELECT id FROM schedule_runs ORDER BY id DESC LIMIT 100)
              ORDER BY id DESC"
         ).map_err(|_|ERROR)?;
@@ -114,6 +124,7 @@ impl Tasks {
                     outcome: r.get(4)?,
                     late: r.get(5)?,
                     omitted: r.get(6)?,
+                    briefing: r.get(7)?,
                 })
             })
             .map_err(|_| ERROR)?
@@ -168,6 +179,10 @@ impl Tasks {
             [id],|r|Ok((r.get(0)?,r.get(1)?))
         ).optional().map_err(|_|ERROR)?.ok_or(STALE)?;
         if approve {
+            let briefing: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM briefing_schedules b JOIN schedule_runs r ON r.schedule_id=b.schedule_id WHERE r.id=?)",[id],|r|r.get(0)).map_err(|_|ERROR)?;
+            if briefing {
+                return Err("Review the briefing sources before opening this run.");
+            }
             if !enabled || paused(&tx)? {
                 return Err("Resume scheduling before approving this run.");
             }
@@ -200,10 +215,18 @@ fn insert(db: &Connection, input: ScheduleInput, clock: i64) -> Result<()> {
         }
         _ => return Err("Unknown schedule type."),
     };
-    db.execute(
+    if input.briefing.is_some() && !input.approval {
+        return Err("Briefings require approval each time.");
+    }
+    let tx = db.unchecked_transaction().map_err(|_| ERROR)?;
+    tx.execute(
         "INSERT INTO schedules(title,cadence,next_min,approval,recover) VALUES(?,?,?,?,?)",
         params![
-            valid_title(&input.title)?,
+            if input.briefing.is_some() {
+                "Daily briefing"
+            } else {
+                valid_title(&input.title)?
+            },
             input.cadence,
             first,
             input.approval,
@@ -211,7 +234,15 @@ fn insert(db: &Connection, input: ScheduleInput, clock: i64) -> Result<()> {
         ],
     )
     .map_err(|_| ERROR)?;
-    Ok(())
+    if let Some(sources) = input.briefing {
+        let json = serde_json::to_string(&sources).map_err(|_| ERROR)?;
+        tx.execute(
+            "INSERT INTO briefing_schedules(schedule_id,sources) VALUES(?,?)",
+            params![tx.last_insert_rowid(), json],
+        )
+        .map_err(|_| ERROR)?;
+    }
+    tx.commit().map_err(|_| ERROR)
 }
 
 fn process(db: &mut Connection, clock: i64, launch: bool) -> Result<Tick> {
@@ -236,7 +267,7 @@ fn process(db: &mut Connection, clock: i64, launch: bool) -> Result<Tick> {
         .map_err(|_| ERROR)?;
     let mut stmt = db
         .prepare(
-            "SELECT id,title,cadence,next_min,approval,recover FROM schedules
+            "SELECT id,title,cadence,next_min,approval,recover,EXISTS(SELECT 1 FROM briefing_schedules WHERE schedule_id=schedules.id) FROM schedules
          WHERE enabled=1 AND next_min<=?2 AND (cadence!='launch' OR ?1)",
         )
         .map_err(|_| ERROR)?;
@@ -249,13 +280,14 @@ fn process(db: &mut Connection, clock: i64, launch: bool) -> Result<Tick> {
                 r.get::<_, i64>(3)?,
                 r.get::<_, bool>(4)?,
                 r.get::<_, bool>(5)?,
+                r.get::<_, bool>(6)?,
             ))
         })
         .map_err(|_| ERROR)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(|_| ERROR)?;
     drop(stmt);
-    for (id, title, cadence, first, approval, recover) in candidates {
+    for (id, title, cadence, first, approval, recover, briefing) in candidates {
         let startup = cadence == "launch";
         let omitted = if cadence == "daily" {
             (clock - first) / DAY
@@ -279,7 +311,7 @@ fn process(db: &mut Connection, clock: i64, launch: bool) -> Result<Tick> {
         };
         let status = if late && !recover {
             "skipped"
-        } else if approval {
+        } else if approval || briefing {
             "pending"
         } else {
             "created"
@@ -299,6 +331,10 @@ fn process(db: &mut Connection, clock: i64, launch: bool) -> Result<Tick> {
                 != 1
         {
             continue;
+        }
+        // Briefings show current data at review time. Keep only one waiting per schedule.
+        if briefing && status == "pending" {
+            tx.execute("UPDATE schedule_runs SET outcome='skipped', updated=CURRENT_TIMESTAMP WHERE schedule_id=? AND outcome='pending'",[id]).map_err(|_|ERROR)?;
         }
         tx.execute(
             "INSERT INTO schedule_runs(schedule_id,due,outcome,late,omitted) VALUES (?,?,?,?,?)",
@@ -332,6 +368,7 @@ mod tests {
             first: "2030-05-04T09:15".into(),
             approval,
             recover,
+            briefing: None,
         }
     }
     fn add(db: &Tasks, cadence: &str, approval: bool, recover: bool) -> i64 {
