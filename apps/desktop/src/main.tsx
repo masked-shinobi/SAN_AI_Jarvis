@@ -9,7 +9,7 @@ import { History, Startup, Studio, useScheduler } from "./Scheduler";
 import { Integrations } from "./Integrations";
 import { Assistant } from "./Assistant";
 import { Router, initialRoute, type Route } from "./Router";
-import { useChats } from "./useChats";
+import { useChats, isIntroduction } from "./useChats";
 import type { Task, Metrics } from "./bridge";
 
 const pages = [
@@ -96,7 +96,6 @@ function App() {
   const [route, setRoute] = useState<Route>(initialRoute);
   const cloud = route.mode !== "Local";
   const selected = cloud ? route.mode + " · OpenRouter" : model;
-  const [review, setReview] = useState<typeof chats.active>();
   const engine = useScheduler(setTasks);
   const [summarizing, setSummarizing] = useState(false);
   const [briefing, setBriefing] = useState(false);
@@ -252,7 +251,7 @@ function App() {
   }
   async function submit() {
     const draft = chats.active;
-    if (!prompt.trim() || busy || routing.current || approval || review) return;
+    if (!prompt.trim() || busy || routing.current || approval) return;
     setError("");
     routing.current = true;
     try {
@@ -279,11 +278,7 @@ function App() {
           return;
         }
       }
-      if (cloud && !draft.excerpt) {
-        setReview(draft);
-        return;
-      }
-      if (!model) {
+      if (!model && (!cloud || draft.excerpt) && !isIntroduction(draft)) {
         setModal("models");
         return;
       }
@@ -294,18 +289,20 @@ function App() {
       routing.current = false;
     }
   }
-  async function respond(read?: api.GoogleRead, approved?: Route) {
+  async function respond(read?: api.GoogleRead) {
     setApproval(undefined);
     setScreen("assistant");
     say(
-      approved
-        ? "Approved one OpenRouter message"
-        : read
-          ? "Approved one Google read"
-          : "Started local reply · " + model,
+      read
+        ? "Approved one Google read"
+        : isIntroduction(chats.active)
+          ? "SAN AI introduction"
+          : cloud && !chats.active.excerpt
+            ? "Started OpenRouter reply"
+            : "Started local reply · " + model,
     );
     try {
-      await chats.send(model, read, approved);
+      await chats.send(model, read, route);
       say("Reply received");
     } catch (e) {
       fail(e);
@@ -561,7 +558,7 @@ function App() {
                       " on this device."
                     : "Your task queue is clear."}{" "}
                   {cloud
-                    ? "Review each message before sending it to OpenRouter."
+                    ? "Cloud chat sends your current message to OpenRouter."
                     : model
                       ? "Start a private conversation or draft a plan."
                       : api.native
@@ -976,43 +973,6 @@ function App() {
           </div>
         </section>
       </div>
-      {review && (
-        <Dialog
-          title="Send this message to OpenRouter?"
-          close={() => setReview(undefined)}
-        >
-          <code style={{ overflowWrap: "anywhere" }}>{route.id}</code>
-          <p>
-            OpenRouter and its model provider will receive the text below. No
-            previous messages or connected accounts are included.
-          </p>
-          <div className="cloud-preview" tabIndex={0}>
-            {review.draft.trim()}
-          </div>
-          {route.mode === "Auto" && (
-            <p>
-              {model
-                ? "On a service or quota error, retry this message with " +
-                  model +
-                  " locally."
-                : "No local fallback available."}
-            </p>
-          )}
-          <button
-            className="primary"
-            disabled={busy || review !== chats.active}
-            onClick={() => {
-              setReview(undefined);
-              void respond(undefined, route);
-            }}
-          >
-            Send once
-          </button>
-          <button className="action" onClick={() => setReview(undefined)}>
-            Cancel
-          </button>
-        </Dialog>
-      )}
       {approval && (
         <Dialog title="Allow one Google read?" close={dismissRead}>
           <p style={{ overflowWrap: "anywhere" }}>{approval.label}</p>

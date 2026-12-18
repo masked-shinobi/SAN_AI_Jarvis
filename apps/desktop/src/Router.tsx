@@ -106,8 +106,9 @@ export function Router({
             </select>
           </label>
           <small>
-            Cloud asks before sharing each message. Auto also retries locally on
-            service or quota errors. Private connector reads stay local.
+            Cloud and Auto send your current message directly to OpenRouter and
+            its provider. Keep secrets out of chat. Auto retries locally on
+            service or quota errors.
           </small>
           <div>
             <button className="action" onClick={() => run(discover)}>

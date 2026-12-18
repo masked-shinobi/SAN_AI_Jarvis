@@ -794,11 +794,3 @@ input:not([type="checkbox"]) {
   flex-wrap: wrap;
   gap: 8px;
 }
-.cloud-preview {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 34vh;
-  overflow: auto;
-  padding: 12px;
-  background: var(--bg);
-}

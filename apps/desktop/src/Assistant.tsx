@@ -217,11 +217,11 @@ export function Assistant({
                   ? "Generating a reply"
                   : model
                     ? cloud
-                      ? "OpenRouter · Review before sending"
+                      ? "SAN AI · Cloud chat"
                       : "Local assistant ready"
                     : status}
               </h3>
-              <code>{model || "No model selected"} · Reads need approval</code>
+              <code>{model || "No model selected"} · Private reads need approval</code>
             </div>
             <b>{active.plan ? "Plan" : "Ask"} mode</b>
           </article>

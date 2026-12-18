@@ -157,7 +157,7 @@ fn body(model: &str, prompt: &str, plan: bool) -> Result<Value> {
         "model": model, "max_tokens": 2048,
         "provider":{"max_price":{"prompt":0,"completion":0,"request":0}},
         "messages":[
-            {"role":"system","content":format!("You are SAN AI. You have no tools, files or previous messages. Never claim to have taken actions. {instruction}")},
+            {"role":"system","content":format!("{} You have no tools, files or previous messages. {instruction}", crate::ASSISTANT)},
             {"role":"user","content":prompt}
         ]
     }))
@@ -232,6 +232,10 @@ mod tests {
     fn single_turn_with_zero_price_caps() {
         let req = body(FREE, "hello", false).unwrap();
         assert_eq!(req["messages"].as_array().unwrap().len(), 2);
+        assert!(req["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .starts_with(crate::ASSISTANT));
         assert_eq!(req["messages"][1]["content"], "hello");
         assert_eq!(
             req["provider"]["max_price"],

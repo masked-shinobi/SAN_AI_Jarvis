@@ -28,7 +28,7 @@ The first run downloads build dependencies. The app does not download models. It
 1. Sign in at [OpenRouter Keys](https://openrouter.ai/settings/keys), create a standard API key named SAN AI and copy it privately. Keep it out of chats, commands and repository files.
 2. In the Windows app, click the model button in the top bar. Under **OpenRouter · Free models**, paste your key and choose **Verify and save key**. This checks the key and saves it in Windows Credential Manager.
 3. Choose **Cloud** or **Auto** in **Chat mode**. Leave **Free Router** selected or use **Refresh free models** to pick a specific free model. Close the dialog. Local is restored at startup.
-4. Ask a harmless question, check the preview and choose **Send once**. OpenRouter and the selected provider receive only the reviewed message plus a fixed instruction. Include any necessary context in the message. Avoid secrets and private data. Cancel preserves the draft.
+4. Press Enter or Send to share the current message directly with OpenRouter and the selected provider. Previous turns stay on this PC. Keep secrets out of drafts, including pasted text, notes and task titles. Switch to Local for private chat. Try “Explain a stack in one sentence” to test inference. SAN AI answers simple introductions on this PC without using a model.
 5. Free models have variable availability and quotas. Auto retries locally on service or quota errors if Ollama has a selected model. Cloud never retries locally. **Remove key** clears this PC's copy. Revoke compromised keys on OpenRouter.
 
 ## Ask about connected data
