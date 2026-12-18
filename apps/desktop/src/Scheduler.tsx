@@ -3,6 +3,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { native, tasks, type Task } from "./bridge";
 import "./scheduler.css";
+import {
+  BriefingOptions,
+  BriefingView,
+  describe,
+  useBriefing,
+  type BriefingProps,
+  type Sources,
+  type Session,
+} from "./Briefing";
 
 type Cadence = "once" | "daily" | "launch";
 const names: Record<Cadence, string> = {
@@ -18,6 +27,7 @@ type Schedule = {
   enabled: boolean;
   approval: boolean;
   recover: boolean;
+  briefing?: Sources | null;
 };
 const results = {
   pending: "Needs approval",
@@ -35,6 +45,7 @@ type Run = {
   outcome: keyof typeof results;
   late: boolean;
   omitted: number;
+  briefing?: "opened" | "ready" | "partial" | null;
 };
 type Board = { schedules: Schedule[]; runs: Run[]; paused: boolean };
 
@@ -117,113 +128,171 @@ function inFiveMinutes() {
     .toISOString()
     .slice(0, 16);
 }
-function ScheduleForm({ engine }: { engine: Engine }) {
+function ScheduleForm({
+  engine,
+  session,
+  brief,
+  setBrief,
+}: {
+  engine: Engine;
+  session: Session;
+  brief: boolean;
+  setBrief: (value: boolean) => void;
+}) {
   const [title, setTitle] = useState("");
   const [cadence, setCadence] = useState<Cadence>("daily");
   const [first, setFirst] = useState(inFiveMinutes);
   const [approval, setApproval] = useState(true);
   const [recover, setRecover] = useState(true);
   const [saved, setSaved] = useState(false);
+  const blocked = engine.working || session.loading;
+  const locked = (!brief && !title.trim()) || blocked || !engine.board;
   return (
     <form
       className="schedule-form"
       onChange={() => setSaved(false)}
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!title.trim() || engine.working) return;
+        if (locked) return;
         const ok = await engine.perform("add_schedule", {
           input: {
-            title: title.trim(),
+            title: brief ? "Daily briefing" : title.trim(),
+            ...(brief ? { briefing: session.sources } : {}),
             cadence,
             first: cadence === "launch" ? "" : first,
-            approval,
+            approval: brief || approval,
             recover,
           },
         });
         if (ok) {
           setSaved(true);
-          setTitle("");
-          setApproval(true);
+          if (!brief) {
+            setTitle("");
+            setApproval(true);
+          }
         }
       }}
     >
-      <header>
-        <h2>Schedule a task</h2>
-        <code>Local time</code>
-      </header>
-      <label>
-        Task title
-        <input
-          required
-          value={title}
-          maxLength={240}
-          placeholder="Review project notes"
-          onChange={(e) => setTitle(e.target.value)}
-        />
-      </label>
-      <div className="cadence" role="group" aria-label="Repeat">
-        {(Object.keys(names) as Cadence[]).map((value) => (
-          <button
-            type="button"
-            key={value}
-            aria-pressed={value === cadence}
-            onClick={() => {
-              setCadence(value);
-              setSaved(false);
-            }}
-          >
-            {names[value]}
-          </button>
-        ))}
+      <div className="cadence" role="group" aria-label="Workflow type">
+        <button
+          type="button"
+          aria-pressed={!brief}
+          disabled={blocked}
+          onClick={() => {
+            setSaved(false);
+            setBrief(false);
+          }}
+        >
+          Local task
+        </button>
+        <button
+          type="button"
+          aria-pressed={brief}
+          disabled={blocked}
+          onClick={() => {
+            setSaved(false);
+            setBrief(true);
+          }}
+        >
+          Daily briefing
+        </button>
       </div>
-      {cadence !== "launch" ? (
-        <>
+      <div className="schedule-source">
+        <header>
+          <h2>{brief ? "Choose sources" : "Schedule a task"}</h2>
+          <code>Local time</code>
+        </header>
+        {brief ? (
+          <BriefingOptions session={session} blocked={blocked} />
+        ) : (
           <label>
-            First run
+            Task title
             <input
-              type="datetime-local"
               required
-              value={first}
-              onChange={(e) => setFirst(e.target.value)}
+              value={title}
+              maxLength={240}
+              placeholder="Review project notes"
+              onChange={(e) => setTitle(e.target.value)}
             />
           </label>
-          <label>
-            Missed runs
-            <select
-              value={recover ? "latest" : "skip"}
-              onChange={(e) => setRecover(e.target.value === "latest")}
+        )}
+      </div>
+      <div className="schedule-timing">
+        {brief && <h2>Schedule for later</h2>}
+        <div className="cadence" role="group" aria-label="Repeat">
+          {(Object.keys(names) as Cadence[]).map((value) => (
+            <button
+              type="button"
+              key={value}
+              aria-pressed={value === cadence}
+              onClick={() => {
+                setCadence(value);
+                setSaved(false);
+              }}
             >
-              <option value="latest">Catch up once with the latest</option>
-              <option value="skip">Skip missed runs</option>
-            </select>
-          </label>
-        </>
-      ) : (
-        <p>
-          Runs on the next SAN AI process start, at most once per local day.
-          Restoring from the tray keeps the same process.
-        </p>
-      )}
-      <label className="check-row">
-        <input
-          type="checkbox"
-          checked={approval}
-          onChange={(e) => setApproval(e.target.checked)}
-        />
-        Ask before creating each task
-      </label>
-      <p>
-        {approval
-          ? "Review each occurrence in the approval queue."
-          : "This schedule will add tasks automatically, even while SAN AI is in the tray."}
-      </p>
-      <button
-        className="primary"
-        disabled={!title.trim() || engine.working || !engine.board}
-      >
-        {approval ? "Save schedule" : "Allow automatic tasks"}
-      </button>
-      {saved && <p role="status">Schedule saved on this device.</p>}
+              {names[value]}
+            </button>
+          ))}
+        </div>
+        {cadence !== "launch" ? (
+          <>
+            <label>
+              First run
+              <input
+                type="datetime-local"
+                required
+                value={first}
+                onChange={(e) => setFirst(e.target.value)}
+              />
+            </label>
+            <label>
+              Missed runs
+              <select
+                value={recover ? "latest" : "skip"}
+                onChange={(e) => setRecover(e.target.value === "latest")}
+              >
+                <option value="latest">Catch up once with the latest</option>
+                <option value="skip">Skip missed runs</option>
+              </select>
+            </label>
+          </>
+        ) : (
+          <p>
+            Runs on the next SAN AI process start, at most once per local day.
+            Restoring from the tray keeps the same process.
+          </p>
+        )}
+        {brief ? (
+          <p>
+            Each run waits in the approval queue. Google is read only when you
+            approve. A new request replaces an older waiting one.
+          </p>
+        ) : (
+          <>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={approval}
+                onChange={(e) => setApproval(e.target.checked)}
+              />
+              Ask before creating each task
+            </label>
+            <p>
+              {approval
+                ? "Review each occurrence in the approval queue."
+                : "This schedule will add tasks automatically, even while SAN AI is in the tray."}
+            </p>
+          </>
+        )}
+        <button className="primary" disabled={locked}>
+          {brief
+            ? "Schedule briefing"
+            : approval
+              ? "Save schedule"
+              : "Allow automatic tasks"}
+        </button>
+        {saved && <p role="status">Schedule saved on this device.</p>}
+      </div>
     </form>
   );
 }
@@ -273,13 +342,25 @@ export function Studio({
   engine,
   settings,
   logs,
-}: {
+  brief,
+  setBrief,
+  ...actions
+}: BriefingProps & {
+  brief: boolean;
+  setBrief: (v: boolean) => void;
   engine: Engine;
   settings: () => void;
   logs: () => void;
 }) {
   const { board, failed, pending, working, perform } = engine;
   const [remove, setRemove] = useState<number>();
+  const session = useBriefing();
+  const locked = working || session.loading;
+  async function review(sources: Sources, id: number) {
+    setBrief(true);
+    await session.open(sources, id);
+    await engine.read();
+  }
   if (!native)
     return (
       <article>
@@ -343,6 +424,13 @@ export function Studio({
         </p>
       )}
       {engine.error && <p role="alert">{engine.error}</p>}
+      {(session.current || session.loading || session.problem) && (
+        <div ref={session.anchor}>
+          {session.loading && <p role="status">Preparing your briefing…</p>}
+          {session.problem && <p role="alert">{session.problem}</p>}
+          {session.current && <BriefingView session={session} {...actions} />}
+        </div>
+      )}
       {pending.length > 0 && (
         <section className="approval-queue">
           <h2>Approval queue</h2>
@@ -354,11 +442,18 @@ export function Studio({
                   <code>
                     #{run.schedule} · {run.due} {run.late ? "· Recovered" : ""}
                   </code>
-                  <h3>Create task · {item?.title}</h3>
+                  {item?.briefing ? (
+                    <>
+                      <h3>Daily briefing · Current data</h3>
+                      <p>Allow once · Up to {describe(item.briefing)}.</p>
+                    </>
+                  ) : (
+                    <h3>Create task · {item?.title}</h3>
+                  )}
                 </div>
                 <div>
                   <button
-                    disabled={working}
+                    disabled={locked}
                     onClick={() =>
                       perform("decide_run", { id: run.id, approve: false })
                     }
@@ -367,12 +462,14 @@ export function Studio({
                   </button>
                   <button
                     className="primary"
-                    disabled={!item?.enabled || board?.paused || working}
+                    disabled={!item?.enabled || board?.paused || locked}
                     onClick={() =>
-                      perform("decide_run", { id: run.id, approve: true })
+                      item?.briefing
+                        ? review(item.briefing, run.id)
+                        : perform("decide_run", { id: run.id, approve: true })
                     }
                   >
-                    Approve
+                    {item?.briefing ? "Approve & open" : "Approve"}
                   </button>
                 </div>
               </article>
@@ -380,8 +477,13 @@ export function Studio({
           })}
         </section>
       )}
-      <div className="studio-grid">
-        <ScheduleForm engine={engine} />
+      <div className={brief ? "studio-grid studio-brief" : "studio-grid"}>
+        <ScheduleForm
+          engine={engine}
+          session={session}
+          brief={brief}
+          setBrief={setBrief}
+        />
         <section className="schedules">
           <header>
             <h2>Schedules</h2>
@@ -389,8 +491,8 @@ export function Studio({
           </header>
           {board && !board.schedules.length && (
             <p>
-              No schedules yet. Save a task on the left to see its next run
-              here.
+              No schedules yet. Choose a local task or a daily briefing to get
+              started.
             </p>
           )}
           {board?.schedules.map((s) => (
@@ -410,6 +512,7 @@ export function Studio({
                 </strong>
               </header>
               <h3>{s.title}</h3>
+              {s.briefing && <p>Up to {describe(s.briefing)}.</p>}
               {s.next && (
                 <p>
                   {s.cadence === "launch"
@@ -480,7 +583,14 @@ export function History({ engine }: { engine: Engine }) {
         <article key={run.id}>
           <header>
             <h3>
-              Schedule #{run.schedule} · {results[run.outcome]}
+              Schedule #{run.schedule} ·{" "}
+              {run.briefing
+                ? {
+                    opened: "Briefing opened",
+                    ready: "Briefing ready",
+                    partial: "Partial briefing",
+                  }[run.briefing]
+                : results[run.outcome]}
             </h3>
             <code>Updated {run.updated}</code>
           </header>

@@ -1,6 +1,6 @@
 # SAN AI
 
-A local-first Windows desktop assistant. The v0.8.0 preview adds conversational Gmail follow-ups and an optional Notion connection. Chat, tasks, documents and scheduling work locally without a Google account. AI inference uses your own Ollama installation. Google and Notion connections require internet. Neither is required for local chat.
+A local-first Windows desktop assistant. The v0.9.0 preview adds a daily briefing with optional Google sources and local prioritization. Chat, tasks, documents and scheduling work locally without a Google account. AI inference uses your own Ollama installation. Google and Notion connections require internet. Neither is required for local chat.
 
 ## Start on Windows
 
@@ -70,7 +70,7 @@ You can choose Gmail, Calendar or both. Use your own Google Cloud project for pe
 6. **Upcoming events** lists up to ten current or upcoming events from the primary calendar. Timed events appear in laptop time. All-day dates keep their original calendar day. Neither service needs Ollama to display data.
 7. **Clear** or leave the Google tab to clear displayed results. **Disconnect** deletes the saved local credential. To withdraw Google consent as well, remove the app in [Google Account connections](https://myaccount.google.com/connections). Disconnect and reconnect to switch accounts, change scopes or renew an expired grant. Testing grants may expire quickly.
 
-The requested scopes are `https://www.googleapis.com/auth/gmail.readonly` and `https://www.googleapis.com/auth/calendar.events.readonly`. The connector never sends mail, marks messages read or changes events. This preview has no scheduled Google reads, autonomous reads, external MCP servers or WhatsApp access.
+The requested scopes are `https://www.googleapis.com/auth/gmail.readonly` and `https://www.googleapis.com/auth/calendar.events.readonly`. The connector never sends mail, marks messages read or changes events. Briefing schedules queue a request for review. This preview has no unattended Google reads, external MCP servers or WhatsApp access.
 
 For **Access denied**, verify that the signed-in account is a test user and each selected API is enabled in the same project as the desktop client. For a connection timeout, make sure your default browser can reach the app's temporary loopback address. If your network requires a proxy, the direct Google connection may fail. Other local functions remain available.
 
@@ -84,6 +84,15 @@ Skip this section if you only want Gmail. Existing Google credentials work uncha
 4. Search by title, then click a result to read one page. The preview covers up to 30 top-level blocks. Nested items, embedded files and databases are skipped. Select text and choose **Add selection to draft** to review it before sending to local Ollama.
 5. Choose **Draft task** for an unchecked to-do. Edit and explicitly save a local copy, or cancel. No data is written back to Notion. Leaving the panel clears the preview. Disconnect deletes the local credential. Revoke the connection in Notion to invalidate the original token.
 
+## Daily briefing
+
+1. Open **Automation Studio → Daily briefing**, or press **Ctrl+K**, type **Daily briefing** and press Enter. **Open now** shows up to ten open tasks with pinned ones first. This works offline with Ollama stopped.
+2. Optionally choose **Unread inbox** or **Interviews & assessments · 7 days** and select **Today's Google Calendar**. Use the existing Google connection. The hiring search includes read and unread inbox matches for interview, assessment, assignment, coding test or online test. Up to five senders and subjects and ten primary-calendar events appear. A match alone cannot confirm an invitation.
+3. **Allow one read & open now** loads the selected sources once. Unavailable sources are marked separately. Check the connection in Integrations and run again if needed. The report date is the laptop's local day when you open it.
+4. **Prioritize locally** asks the selected Ollama model for three suggestions using short excerpts of the displayed task names, subjects and events. Review these against the originals. **Draft task** opens the local task editor for a message or event. Edit the title before saving. Cancelling leaves the checklist unchanged.
+5. To queue a briefing for later, choose **Once**, **Daily** or **On app launch**, then **Schedule briefing**. The scheduler waits for **Approve & open** in Automation Studio before reading the selected sources. Rejecting skips the read. The latest waiting request replaces an older one from the same schedule. If you use Windows sign-in startup, restore the window from the tray to review the queue.
+6. **Clear briefing** or leave Automation Studio to discard the view. Hiding to tray keeps the session open. Report contents and model suggestions stay out of chat, saved copies and run history. The schedule keeps its source preferences. Titles you explicitly save become ordinary local tasks.
+
 ## Automation Studio
 
 1. Open **Automation Studio**, enter a local task title and select **Once**, **Daily** or **On app launch**. Timed schedules start at a future minute on the laptop clock. Launch schedules run on the next process start, at most once per local day. Restoring a hidden window does not count as a launch.
@@ -93,7 +102,7 @@ Skip this section if you only want Gmail. Existing Google credentials work uncha
 5. For an optional background start at Windows sign-in, keep the EXE in a stable location and enable **Settings → Background agent**. Turn the option off before moving or replacing it, then enable it again from the new copy. No administrator launch is required.
 6. Pause one schedule or all schedules. Timed runs follow their missed-run setting when resumed. Removing a schedule cancels pending approvals and keeps previously created tasks. To change a schedule's title or permission, remove it and create a new one.
 
-Scheduling works without Ollama. The scheduler can only create local tasks. It cannot run scripts, send messages or call Google tools. Planned modules are marked Later. Closing the window exits the app. Activity, drafts and unsaved chat sessions clear on exit. Schedules, run records, tasks, notes and saved chat copies remain in the same unencrypted SQLite database under the app's local data directory on this device. Avoid entering secrets.
+Scheduling works without Ollama. The scheduler creates local tasks or queues briefing requests. It cannot run scripts, send messages or call Google tools on its own. Planned modules are marked Later. Closing the window exits the app. Activity, drafts and unsaved chat sessions clear on exit. Schedules, run records, tasks, notes and saved chat copies remain in the same unencrypted SQLite database under the app's local data directory on this device. Avoid entering secrets.
 
 ## Build and test
 

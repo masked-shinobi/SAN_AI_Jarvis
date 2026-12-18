@@ -177,3 +177,19 @@ pub async fn chat_read(
     }
     Ok(last.as_ref().map(MailContext::id))
 }
+
+#[tauri::command]
+pub async fn open_briefing(
+    state: State<'_, Google>,
+    tasks: State<'_, san_core::Tasks>,
+    id: Option<i64>,
+    sources: google::briefing::Sources,
+) -> Result<google::briefing::Report, String> {
+    // Serialize Google reads with account switches, without blocking local-only reports.
+    let _guard = if sources.needs_google() {
+        Some(state.ids.lock().await)
+    } else {
+        None
+    };
+    tasks.briefing(id, sources, account).await
+}

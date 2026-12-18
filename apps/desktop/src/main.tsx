@@ -94,6 +94,7 @@ function App() {
   const chats = useChats();
   const engine = useScheduler(setTasks);
   const [summarizing, setSummarizing] = useState(false);
+  const [briefing, setBriefing] = useState(false);
   const [connector, setConnector] = useState<"local" | "google" | "notion">(
     "local",
   );
@@ -192,6 +193,10 @@ function App() {
     if (pages.find((p) => p[0] === key)?.[2]) {
       setModal(key);
       return;
+    }
+    if (key === "briefing" || key === "workflows") {
+      setBriefing(key === "briefing");
+      key = "workflows";
     }
     if (key === "workflows" || key === "logs") void engine.read(true);
     setConnector("local");
@@ -295,6 +300,7 @@ function App() {
   const current = pages.find((p) => p[0] === modal);
   const commands = [
     ["new", "Create task"],
+    ["briefing", "Daily briefing"],
     ...pages.filter((p) => !p[2]),
   ].filter((p) => p[1].toLowerCase().includes(filter.toLowerCase()));
   const date = time
@@ -388,7 +394,7 @@ function App() {
         <strong>
           <i /> SAN AI
         </strong>
-        <code>v0.8.0</code>
+        <code>v0.9.0</code>
         <span className="crumb">/　{label(screen)}</span>
         <button
           className="model"
@@ -740,6 +746,12 @@ function App() {
             )}
             {screen === "workflows" && (
               <Studio
+                model={model}
+                busy={busy}
+                proposeTask={proposeTask}
+                setSummarizing={setSummarizing}
+                brief={briefing}
+                setBrief={setBriefing}
                 engine={engine}
                 settings={() => navigate("settings")}
                 logs={() => navigate("logs")}
