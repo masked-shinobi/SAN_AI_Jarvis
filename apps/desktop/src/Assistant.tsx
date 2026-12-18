@@ -61,6 +61,7 @@ function Reply({
 type Props = {
   chats: Chats;
   model: string;
+  cloud: boolean;
   status: string;
   tasks: Task[];
   focus: () => void;
@@ -72,6 +73,7 @@ type Props = {
 export function Assistant({
   chats,
   model,
+  cloud,
   status,
   tasks,
   focus,
@@ -214,7 +216,9 @@ export function Assistant({
                 {busy
                   ? "Generating a reply"
                   : model
-                    ? "Local assistant ready"
+                    ? cloud
+                      ? "OpenRouter · Review before sending"
+                      : "Local assistant ready"
                     : status}
               </h3>
               <code>{model || "No model selected"} · Reads need approval</code>
@@ -225,9 +229,11 @@ export function Assistant({
             <div className="welcome">
               <h1>{model ? "What can I help with?" : "Connect to Ollama"}</h1>
               <p>
-                {model
-                  ? "Try “Show my unread emails”, “List my meetings today” or “Read my document”."
-                  : "Start Ollama on your PC, then check the installed models in the desktop app."}
+                {cloud
+                  ? "Cloud replies use only your current message. Connected reads use local tools."
+                  : model
+                    ? "Try “Show my unread emails”, “List my meetings today” or “Read my document”."
+                    : "Start Ollama on your PC, then check the installed models in the desktop app."}
               </p>
               {!model ? (
                 <button className="primary" onClick={models}>

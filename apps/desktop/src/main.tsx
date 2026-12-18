@@ -8,6 +8,7 @@ import { TaskList, MemoryCentre } from "./Workspace";
 import { History, Startup, Studio, useScheduler } from "./Scheduler";
 import { Integrations } from "./Integrations";
 import { Assistant } from "./Assistant";
+import { Router, initialRoute, type Route } from "./Router";
 import { useChats } from "./useChats";
 import type { Task, Metrics } from "./bridge";
 
@@ -92,6 +93,10 @@ function App() {
       api.native ? "Checking Ollama…" : "Browser preview",
     );
   const chats = useChats();
+  const [route, setRoute] = useState<Route>(initialRoute);
+  const cloud = route.mode !== "Local";
+  const selected = cloud ? route.mode + " · OpenRouter" : model;
+  const [review, setReview] = useState<typeof chats.active>();
   const engine = useScheduler(setTasks);
   const [summarizing, setSummarizing] = useState(false);
   const [briefing, setBriefing] = useState(false);
@@ -247,7 +252,7 @@ function App() {
   }
   async function submit() {
     const draft = chats.active;
-    if (!prompt.trim() || busy || routing.current || approval) return;
+    if (!prompt.trim() || busy || routing.current || approval || review) return;
     setError("");
     routing.current = true;
     try {
@@ -274,6 +279,10 @@ function App() {
           return;
         }
       }
+      if (cloud && !draft.excerpt) {
+        setReview(draft);
+        return;
+      }
       if (!model) {
         setModal("models");
         return;
@@ -285,16 +294,22 @@ function App() {
       routing.current = false;
     }
   }
-  async function respond(read?: api.GoogleRead) {
+  async function respond(read?: api.GoogleRead, approved?: Route) {
     setApproval(undefined);
     setScreen("assistant");
-    say(read ? "Approved one Google read" : "Started local reply · " + model);
+    say(
+      approved
+        ? "Approved one OpenRouter message"
+        : read
+          ? "Approved one Google read"
+          : "Started local reply · " + model,
+    );
     try {
-      await chats.send(model, read);
+      await chats.send(model, read, approved);
       say("Reply received");
     } catch (e) {
       fail(e);
-      say("Local reply interrupted");
+      say("Reply interrupted");
     }
   }
   const current = pages.find((p) => p[0] === modal);
@@ -353,6 +368,10 @@ function App() {
   }
   const modelPanel = (
     <>
+      {api.native && (
+        <Router key={modal} route={route} change={setRoute} busy={busy} />
+      )}
+      <strong>Ollama · Local</strong>
       <p>
         {api.native
           ? status
@@ -366,6 +385,7 @@ function App() {
           onClick={() => {
             localStorage.setItem("model", m);
             setModel(m);
+            setRoute({ ...route, mode: "Local" });
             setModal("");
           }}
         >
@@ -402,7 +422,7 @@ function App() {
           onClick={() => setModal("models")}
         >
           <i />
-          {model || status}
+          {selected || status}
         </button>
         <div className="drag" data-tauri-drag-region />
         <button
@@ -508,7 +528,7 @@ function App() {
             </b>
             <span>
               {name || "Local profile"}
-              <code>{model || status}</code>
+              <code>{selected || status}</code>
             </span>
           </button>
           <code>
@@ -540,11 +560,13 @@ function App() {
                       (openCount === 1 ? "task" : "tasks") +
                       " on this device."
                     : "Your task queue is clear."}{" "}
-                  {model
-                    ? "Start a private conversation or draft a plan."
-                    : api.native
-                      ? "Check your model connection to start a chat."
-                      : "Open the desktop app for local AI and system monitoring."}
+                  {cloud
+                    ? "Review each message before sending it to OpenRouter."
+                    : model
+                      ? "Start a private conversation or draft a plan."
+                      : api.native
+                        ? "Check your model connection to start a chat."
+                        : "Open the desktop app for local AI and system monitoring."}
                 </p>
               </div>
               <div className="actions">
@@ -607,10 +629,14 @@ function App() {
               <article>
                 <label>
                   Selected AI model
-                  <button onClick={() => setModal("models")}>Ollama</button>
+                  <button onClick={() => setModal("models")}>
+                    {cloud ? "OpenRouter" : "Ollama"}
+                  </button>
                 </label>
                 <h3>
-                  <code>{model || "No model selected"}</code>
+                  <code style={{ overflowWrap: "anywhere" }}>
+                    {cloud ? route.id : model || "No model selected"}
+                  </code>
                 </h3>
                 <code>{status}</code>
                 <hr />
@@ -674,7 +700,8 @@ function App() {
         ) : inChat ? (
           <Assistant
             chats={chats}
-            model={model}
+            model={selected}
+            cloud={cloud}
             status={status}
             tasks={tasks}
             focus={focusComposer}
@@ -812,7 +839,7 @@ function App() {
                 </form>
                 <h2>Background agent</h2>
                 <Startup />
-                <h2>Local models</h2>
+                <h2>AI models</h2>
                 {modelPanel}
               </>
             )}
@@ -926,7 +953,7 @@ function App() {
               }}
             />
             <button disabled={busy} onClick={() => setModal("models")}>
-              {model || "Models"}
+              {chats.active.excerpt ? model || "Local" : selected || "Models"}
             </button>
             <button
               aria-label="Toggle conversation"
@@ -949,6 +976,43 @@ function App() {
           </div>
         </section>
       </div>
+      {review && (
+        <Dialog
+          title="Send this message to OpenRouter?"
+          close={() => setReview(undefined)}
+        >
+          <code style={{ overflowWrap: "anywhere" }}>{route.id}</code>
+          <p>
+            OpenRouter and its model provider will receive the text below. No
+            previous messages or connected accounts are included.
+          </p>
+          <div className="cloud-preview" tabIndex={0}>
+            {review.draft.trim()}
+          </div>
+          {route.mode === "Auto" && (
+            <p>
+              {model
+                ? "On a service or quota error, retry this message with " +
+                  model +
+                  " locally."
+                : "No local fallback available."}
+            </p>
+          )}
+          <button
+            className="primary"
+            disabled={busy || review !== chats.active}
+            onClick={() => {
+              setReview(undefined);
+              void respond(undefined, route);
+            }}
+          >
+            Send once
+          </button>
+          <button className="action" onClick={() => setReview(undefined)}>
+            Cancel
+          </button>
+        </Dialog>
+      )}
       {approval && (
         <Dialog title="Allow one Google read?" close={dismissRead}>
           <p style={{ overflowWrap: "anywhere" }}>{approval.label}</p>
@@ -996,7 +1060,7 @@ function App() {
                 : modal === "archive"
                   ? "Save a chat copy"
                   : modal === "models"
-                    ? "Local models"
+                    ? "AI models"
                     : modal === "forget"
                       ? "Delete chat?"
                       : label(modal)

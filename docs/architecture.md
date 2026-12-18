@@ -105,3 +105,13 @@ An explicit local planning request includes up to 66 characters per task, subjec
 12. Optional Notion test with a read-only sandbox connection. Limit sharing to one page with checked and unchecked tasks, search for its title, review the page, cancel one task and save another. Check that the source page remains unchanged. Disconnect and verify that Gmail is still connected.
 
 13. Open an offline briefing and verify pinned tasks appear first. Schedule a launch briefing, restart, reject it and confirm no task is created. Test an approved run with a test inbox and local-day calendar. Check that a disconnected service leaves a partial result. Cancel a draft and save another. Inspect run history after removal and verify that no result text was retained. The Windows CI smoke test checks a pending briefing on process launch. Live Google responses and Ollama output need a separate device check.
+
+## Optional OpenRouter chat on Windows
+
+Local is the startup mode. One distinct Windows credential (app.sanai.desktop.openrouter) holds the API key. The password input clears on submit. Only the connect command receives the key from the UI. Rust checks it with GET /api/v1/key before saving. Status returns a boolean. Remove key deletes the local credential. Revoke the key separately on OpenRouter.
+
+The Rust client uses fixed HTTPS endpoints at openrouter.ai with no redirects or proxy. Discovery reads the public /api/v1/models list after setup or explicit refresh. Requests permit openrouter/free and syntactically restricted :free IDs, with provider price ceilings of zero for prompt, completion and request. No paid fallback, tools or plugins are requested.
+
+The trusted desktop UI asks before each cloud turn. POST /api/v1/chat/completions receives a fixed Ask or Plan instruction and the reviewed current message (up to 12,000 UTF-8 bytes). The user can include sensitive text by typing, pasting or adding tasks or notes to the draft. Cloud turns omit prior history. Google reads, briefing summaries and marked document excerpts retain their original local paths. The local chat history can include completed cloud answers when switching back to Local. Treat all output as untrusted text.
+
+Cloud returns a single answer (2,048 token budget, 90 seconds). Stop cancels the local wait and cannot recall transmitted data. Auto permits one Ollama retry with just that message on availability or quota failures when a local model is selected. Cancellation and rejected credentials do not trigger retries.

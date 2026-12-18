@@ -757,3 +757,48 @@ input:not([type="checkbox"]) {
     animation: none;
   }
 }
+
+.router {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid #354051;
+  border-radius: 12px;
+}
+.router label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.router select {
+  min-width: 0;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  background: var(--bg);
+  padding: 10px;
+  border: 1px solid #344257;
+  border-radius: 8px;
+}
+.router small {
+  color: #bcc9da;
+  line-height: 1.5;
+}
+.router [role="alert"] {
+  color: #ffadad;
+}
+.router div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cloud-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 34vh;
+  overflow: auto;
+  padding: 12px;
+  background: var(--bg);
+}

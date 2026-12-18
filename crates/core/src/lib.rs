@@ -3,6 +3,7 @@ pub mod google;
 pub mod memory;
 pub mod notion;
 pub mod ollama;
+pub mod openrouter;
 pub mod scheduler;
 use rusqlite::{params, Connection};
 use serde::Serialize;
