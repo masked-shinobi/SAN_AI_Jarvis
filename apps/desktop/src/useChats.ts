@@ -3,6 +3,7 @@ import * as api from "./bridge";
 
 export type Turn = {
   question: string;
+  source?: string;
   answer: string;
   time: string;
   model: string;
@@ -12,6 +13,7 @@ export type Turn = {
 type Session = {
   id: number;
   draft: string;
+  excerpt?: boolean;
   plan: boolean;
   turns: Turn[];
 };
@@ -22,7 +24,10 @@ const blank = (id: number): Session => ({
   turns: [],
 });
 export const sessionName = (session: Session) =>
-  session.turns[0]?.question || session.draft.trim() || "Untitled chat";
+  session.turns[0]?.source ||
+  session.turns[0]?.question ||
+  (session.excerpt ? "Document draft" : session.draft.trim()) ||
+  "Untitled chat";
 
 export function useChats() {
   const serial = useRef(1);
@@ -30,8 +35,12 @@ export function useChats() {
   const [others, setOthers] = useState<Session[]>([]);
   const busy = active.turns.at(-1)?.state === "streaming";
   const sessions = [active, ...others];
-  function edit(changes: Partial<Pick<Session, "draft" | "plan">>) {
-    setActive((old) => ({ ...old, ...changes }));
+  function edit(changes: Partial<Pick<Session, "draft" | "plan" | "excerpt">>) {
+    setActive((old) => ({
+      ...old,
+      ...changes,
+      ...(changes.draft === "" ? { excerpt: false } : {}),
+    }));
   }
   function open(id?: number) {
     if (busy || id === active.id) return;
@@ -59,12 +68,12 @@ export function useChats() {
     setActive(others[0] ?? blank(++serial.current));
     setOthers(others.slice(1));
   }
-  async function send(model: string) {
+  async function send(model: string, read?: api.GoogleRead) {
     const question = active.draft.trim();
-    if (busy || !question || !model) return;
+    if (busy || !question || (!model && !read)) return;
     const { turns, plan } = active;
-    const messages: api.Message[] = turns
-      .filter((t) => t.state === "complete")
+    const messages: api.Message[] = (active.excerpt || read ? [] : turns)
+      .filter((t) => t.state === "complete" && !t.source)
       .slice(-4)
       .flatMap((t) => [
         { role: "user" as const, content: t.question },
@@ -73,13 +82,19 @@ export function useChats() {
     messages.push({ role: "user", content: question });
     const turn: Turn = {
       question,
+      source: read?.label ?? (active.excerpt ? "Document excerpt" : undefined),
       answer: "",
-      model,
+      model: read && !read.summary ? "Read only" : model,
       plan,
       time: new Date().toLocaleTimeString(),
       state: "streaming",
     };
-    setActive({ ...active, draft: "", turns: [...turns, turn] });
+    setActive({
+      ...active,
+      draft: "",
+      excerpt: false,
+      turns: [...turns, turn],
+    });
     // Keep any draft typed while waiting. A late IPC token must not reopen a resolved turn.
     let settled = false;
     const update = (state: Turn["state"], token = "") => {
@@ -96,9 +111,11 @@ export function useChats() {
       });
     };
     try {
-      await api.send(model, messages, plan, (token) => {
+      const append = (token: string) => {
         if (!settled) update("streaming", token);
-      });
+      };
+      if (read) await api.read(model, read.id, append);
+      else await api.send(model, messages, plan, append);
       update("complete");
     } catch (error) {
       update("interrupted");

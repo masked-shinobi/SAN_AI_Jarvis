@@ -160,7 +160,11 @@ function App() {
     const id = setInterval(read, 5000);
     document.addEventListener("visibilitychange", read);
     const key = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.key.toLowerCase() === "k") {
+      if (
+        e.ctrlKey &&
+        e.key.toLowerCase() === "k" &&
+        !document.querySelector("dialog[open]")
+      ) {
         e.preventDefault();
         setFilter("");
         setModal((old) => (old ? "" : "commands"));
@@ -214,17 +218,56 @@ function App() {
       fail(e);
     }
   }
+  const routing = useRef(false);
+  const [approval, setApproval] = useState<api.GoogleRead>();
+  const draftNow = useRef(chats.active);
+  draftNow.current = chats.active;
+  function dismissRead() {
+    if (approval) void api.discardRead(approval.id).catch(() => {});
+    setApproval(undefined);
+  }
   async function submit() {
-    if (!prompt.trim() || busy) return;
-    if (!model) {
-      setModal("models");
-      return;
-    }
+    const draft = chats.active;
+    if (!prompt.trim() || busy || routing.current || approval) return;
     setError("");
-    setScreen("assistant");
-    say("Started local reply · " + model);
+    routing.current = true;
     try {
-      await chats.send(model);
+      if (api.native && !plan && !draft.excerpt) {
+        const proposal = await api.route(prompt.trim());
+        if (draftNow.current !== draft) {
+          if (proposal?.kind === "google")
+            void api.discardRead(proposal.id).catch(() => {});
+          return;
+        }
+        if (proposal?.kind === "document") {
+          navigate("integrations");
+          return;
+        }
+        if (proposal?.kind === "google") {
+          if (proposal.summary && !model) {
+            void api.discardRead(proposal.id).catch(() => {});
+            setModal("models");
+          } else setApproval(proposal);
+          return;
+        }
+      }
+      if (!model) {
+        setModal("models");
+        return;
+      }
+      await respond();
+    } catch (e) {
+      fail(e);
+    } finally {
+      routing.current = false;
+    }
+  }
+  async function respond(read?: api.GoogleRead) {
+    setApproval(undefined);
+    setScreen("assistant");
+    say(read ? "Approved one Google read" : "Started local reply · " + model);
+    try {
+      await chats.send(model, read);
       say("Reply received");
     } catch (e) {
       fail(e);
@@ -263,7 +306,7 @@ function App() {
   async function archive() {
     if (!copyName.trim() || saving || busy) return;
     const turns = chats.active.turns
-      .filter((t) => t.state === "complete")
+      .filter((t) => t.state === "complete" && !t.source)
       .map(({ question, answer, time, model, plan }) => ({
         question,
         answer,
@@ -327,7 +370,7 @@ function App() {
         <strong>
           <i /> SAN AI
         </strong>
-        <code>v0.6.0</code>
+        <code>v0.7.0</code>
         <span className="crumb">/　{label(screen)}</span>
         <button
           className="model"
@@ -615,7 +658,7 @@ function App() {
             archive={() => {
               setCopyName(
                 chats.active.turns
-                  .find((t) => t.state === "complete")!
+                  .find((t) => t.state === "complete" && !t.source)!
                   .question.replace(/\s+/g, " ")
                   .slice(0, 80)
                   .replace(/[\uD800-\uDBFF]$/, ""),
@@ -680,7 +723,7 @@ function App() {
                 busy={busy}
                 say={say}
                 sendToDraft={(value) => {
-                  setPrompt(value);
+                  chats.edit({ draft: value, excerpt: true });
                   setError("");
                   say("Document excerpt added to draft");
                   navigate("assistant");
@@ -886,6 +929,27 @@ function App() {
           </div>
         </section>
       </div>
+      {approval && (
+        <Dialog title="Allow one Google read?" close={dismissRead}>
+          <p style={{ overflowWrap: "anywhere" }}>{approval.label}</p>
+          <p>
+            Read sender and subject or event title and start time only.
+            {approval.summary
+              ? " Local Ollama will summarize these fields."
+              : " No data goes to Ollama."}
+          </p>
+          <p>
+            Visible in this chat until deleted or the app exits. Excluded from
+            saved copies and future prompts.
+          </p>
+          <button className="action" onClick={dismissRead}>
+            Cancel
+          </button>
+          <button className="primary" onClick={() => void respond(approval)}>
+            Allow one read
+          </button>
+        </Dialog>
+      )}
       {modal && (
         <Dialog
           title={
@@ -933,8 +997,8 @@ function App() {
             >
               <p>
                 Save completed exchanges in Memory Centre until you delete the
-                copy. Drafts, interrupted replies and future messages stay out
-                of this copy.
+                copy. Private reads, drafts, interrupted replies and future
+                messages stay out of this copy.
               </p>
               <p>Stored unencrypted on this device. Avoid saving secrets.</p>
               <label>

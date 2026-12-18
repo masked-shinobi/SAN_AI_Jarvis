@@ -12,22 +12,22 @@ use rmcp::{
 use serde_json::json;
 use std::sync::Mutex;
 
-enum Read {
-    Unread,
+use super::chat::Filter;
+
+pub(super) enum Read {
+    List(Filter),
     Preview(String),
-    Events,
 }
 impl Read {
     fn name(&self) -> &'static str {
         match self {
-            Self::Unread => "gmail_unread",
+            Self::List(filter) => filter.name(),
             Self::Preview(_) => "gmail_preview",
-            Self::Events => "calendar_upcoming",
         }
     }
     async fn fetch(self, account: Account) -> Result<String> {
-        let allowed = match self {
-            Self::Events => account.access.calendar,
+        let allowed = match &self {
+            Self::List(Filter::Calendar { .. }) => account.access.calendar,
             _ => account.access.gmail,
         };
         if !allowed {
@@ -36,11 +36,20 @@ impl Read {
         let client = http()?;
         let token = account.bearer(&client).await?;
         match self {
-            Self::Unread => serde_json::to_string(&reads::unread(&client, &token).await?),
+            Self::List(Filter::Mail {
+                query,
+                unread,
+                inbox,
+                limit,
+            }) => serde_json::to_string(
+                &reads::mail(&client, &token, &query, unread, inbox, limit).await?,
+            ),
             Self::Preview(key) => {
                 serde_json::to_string(&reads::preview(&client, &token, &key).await?)
             }
-            Self::Events => serde_json::to_string(&reads::events(&client, &token).await?),
+            Self::List(Filter::Calendar { day, limit }) => {
+                serde_json::to_string(&reads::events(&client, &token, day, limit).await?)
+            }
         }
         .map_err(|_| INVALID)
     }
@@ -103,7 +112,7 @@ impl ServerHandler for GoogleTool {
     }
 }
 
-async fn run<T: serde::de::DeserializeOwned>(
+pub(super) async fn run<T: serde::de::DeserializeOwned>(
     account: Account,
     read: Read,
 ) -> std::result::Result<T, String> {
@@ -137,13 +146,29 @@ async fn run<T: serde::de::DeserializeOwned>(
 }
 
 pub async fn unread(account: Account) -> std::result::Result<Vec<Mail>, String> {
-    run(account, Read::Unread).await
+    run(
+        account,
+        Read::List(Filter::Mail {
+            query: String::new(),
+            unread: true,
+            inbox: true,
+            limit: 5,
+        }),
+    )
+    .await
 }
 pub async fn preview(account: Account, key: String) -> std::result::Result<Preview, String> {
     run(account, Read::Preview(key)).await
 }
 pub async fn events(account: Account) -> std::result::Result<Vec<Event>, String> {
-    run(account, Read::Events).await
+    run(
+        account,
+        Read::List(Filter::Calendar {
+            day: None,
+            limit: 10,
+        }),
+    )
+    .await
 }
 
 #[cfg(test)]

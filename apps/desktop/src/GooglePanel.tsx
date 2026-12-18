@@ -196,8 +196,8 @@ export function GooglePanel({ model, busy, setSummarizing, say }: GoogleProps) {
                   }
                 />
                 <span>
-                  <strong>Gmail</strong>Preview up to five unread inbox
-                  messages.
+                  <strong>Gmail</strong>Search mail in Ask or preview up to five
+                  unread inbox messages.
                 </span>
               </label>
               <label>
@@ -394,9 +394,9 @@ export function GooglePanel({ model, busy, setSummarizing, say }: GoogleProps) {
             <div>
               <h3>On demand</h3>
               <p>
-                Only the buttons here request Google data. SAN AI cannot send
-                mail, mark it read or edit events. Leaving this tab clears the
-                view.
+                Use these buttons or approve one read in Ask. Chat results stay
+                in the session. SAN AI cannot send mail, mark it read or edit
+                events. Leaving this tab clears the view.
               </p>
             </div>
             {access.gmail && (

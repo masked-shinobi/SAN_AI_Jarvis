@@ -9,6 +9,7 @@ async function mockDesktop(page: Page) {
         invoke: async (cmd: string, args: any) => {
           if (cmd === "metrics") return [7 * 2 ** 30, 16 * 2 ** 30, 10];
           if (cmd === "list_tasks") return [];
+          if (cmd === "chat_route") return null;
           if (cmd === "models") return ["qwen3.5:2b", "gemma3:1b"];
           if (cmd === "chat") {
             args.reply.onmessage("Local ");
@@ -131,6 +132,7 @@ async function assistantFixture(page: Page) {
       __TAURI_INTERNALS__: {
         transformCallback: () => 1,
         invoke: async (cmd: string, args: any) => {
+          if (cmd === "chat_route") return null;
           if (cmd === "models") return ["gemma3:1b", "qwen3.5:2b"];
           if (cmd === "metrics") return [7 * 2 ** 30, 16 * 2 ** 30, 23];
           if (cmd === "list_tasks") return [...tasks];
