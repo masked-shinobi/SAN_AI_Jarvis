@@ -9,8 +9,8 @@ const EVENTS: &str = "https://www.googleapis.com/calendar/v3/calendars/primary/e
 #[derive(Serialize, Deserialize)]
 pub struct Mail {
     pub id: String,
-    subject: String,
-    sender: String,
+    pub(super) subject: String,
+    pub(super) sender: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -22,10 +22,10 @@ pub struct Preview {
 
 #[derive(Serialize, Deserialize)]
 pub struct Event {
-    title: String,
-    start: String,
+    pub(super) title: String,
+    pub(super) start: String,
     #[serde(rename = "allDay")]
-    all_day: bool,
+    pub(super) all_day: bool,
 }
 
 fn clean(s: &str, max: usize) -> String {
@@ -64,19 +64,32 @@ fn id(value: &str) -> Result<&str> {
     Ok(value)
 }
 
-pub(super) async fn unread(client: &Client, bearer: &str) -> Result<Vec<Mail>> {
-    let data: Value = request(
-        client.get(MAIL).bearer_auth(bearer).query(&[
-            ("labelIds", "INBOX"),
-            ("labelIds", "UNREAD"),
-            ("maxResults", "5"),
-            ("fields", "messages(id)"),
-        ]),
-        16384,
-    )
-    .await?;
+pub(super) async fn mail(
+    client: &Client,
+    bearer: &str,
+    query: &str,
+    unread: bool,
+    inbox: bool,
+    limit: usize,
+) -> Result<Vec<Mail>> {
+    let limit = limit.clamp(1, 5);
+    let mut req = client
+        .get(MAIL)
+        .bearer_auth(bearer)
+        .query(&[("maxResults", limit)])
+        .query(&[("fields", "messages(id)")]);
+    if inbox {
+        req = req.query(&[("labelIds", "INBOX")]);
+    }
+    if unread {
+        req = req.query(&[("labelIds", "UNREAD")]);
+    }
+    if !query.is_empty() {
+        req = req.query(&[("q", query)]);
+    }
+    let data: Value = request(req, 16384).await?;
     let mut messages = Vec::new();
-    for item in items(&data, "messages")?.iter().take(5) {
+    for item in items(&data, "messages")?.iter().take(limit) {
         let key = id(item["id"].as_str().ok_or(INVALID)?)?;
         let message: Value = request(
             client
@@ -171,16 +184,33 @@ fn event(item: &Value) -> Option<Event> {
     })
 }
 
-pub(super) async fn events(client: &Client, bearer: &str) -> Result<Vec<Event>> {
-    let now = OffsetDateTime::now_utc()
-        .format(&Rfc3339)
-        .map_err(|_| INVALID)?;
+pub(super) async fn events(
+    client: &Client,
+    bearer: &str,
+    day: Option<(i64, i64)>,
+    limit: usize,
+) -> Result<Vec<Event>> {
+    let limit = limit.clamp(1, 10);
+    let mut req = client
+        .get(EVENTS)
+        .bearer_auth(bearer)
+        .query(&[("maxResults", limit)]);
+    let start = if let Some((start, end)) = day {
+        let end = OffsetDateTime::from_unix_timestamp(end)
+            .map_err(|_| INVALID)?
+            .format(&Rfc3339)
+            .map_err(|_| INVALID)?;
+        req = req.query(&[("timeMax", end)]);
+        OffsetDateTime::from_unix_timestamp(start).map_err(|_| INVALID)?
+    } else {
+        OffsetDateTime::now_utc()
+    };
+    let min = start.format(&Rfc3339).map_err(|_| INVALID)?;
     let data: Value = request(
-        client.get(EVENTS).bearer_auth(bearer).query(&[
-            ("timeMin", now.as_str()),
+        req.query(&[
+            ("timeMin", min.as_str()),
             ("orderBy", "startTime"),
             ("singleEvents", "true"),
-            ("maxResults", "10"),
             ("fields", "items(status,summary,start)"),
         ]),
         131072,
@@ -188,7 +218,7 @@ pub(super) async fn events(client: &Client, bearer: &str) -> Result<Vec<Event>> 
     .await?;
     Ok(items(&data, "items")?
         .iter()
-        .take(10)
+        .take(limit)
         .filter_map(event)
         .collect())
 }

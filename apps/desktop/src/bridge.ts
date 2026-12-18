@@ -160,3 +160,36 @@ export const googleUnread = () => invoke<Mail[]>("google_unread");
 export const googlePreview = (id: string) =>
   invoke<MailPreview>("google_preview", { id });
 export const googleEvents = () => invoke<CalendarEvent[]>("google_events");
+
+export type GoogleRead = {
+  kind: "google";
+  id: number;
+  label: string;
+  summary: boolean;
+};
+export function route(prompt: string) {
+  const now = new Date();
+  // Compute each midnight separately so a DST change doesn't shift the end.
+  const midnights = [-1, 0, 1, 2].map(
+    (offset) =>
+      new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + offset,
+      ).getTime() / 1000,
+  );
+  return invoke<GoogleRead | { kind: "document" } | null>("chat_route", {
+    prompt,
+    midnights,
+  });
+}
+export const discardRead = (id: number) => invoke<void>("discard_read", { id });
+export function read(
+  model: string,
+  id: number,
+  append: (value: string) => void,
+) {
+  const reply = new Channel<string>();
+  reply.onmessage = append;
+  return invoke<void>("chat_read", { id, model, reply });
+}

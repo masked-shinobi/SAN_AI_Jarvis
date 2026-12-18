@@ -1,4 +1,5 @@
 //! Read-only, user-initiated Google operations. No model or WebView supplied URLs.
+pub mod chat;
 mod oauth;
 mod reads;
 mod tools;

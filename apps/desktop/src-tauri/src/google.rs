@@ -1,4 +1,7 @@
+use google::chat::{route, Intent, Pending, Proposal};
 use san_core::google::{self, Access, Account, Event, Mail, Preview};
+use san_core::ollama::Ollama;
+use tauri::ipc::Channel;
 use tauri::State;
 use tokio::sync::{oneshot, Mutex};
 
@@ -13,6 +16,7 @@ fn saved() -> Result<Option<Account>, &'static str> {
 pub struct Google {
     // Serialize reads with disconnect and bind previews to the last inbox list.
     ids: Mutex<Vec<String>>,
+    pending: Mutex<Pending>,
     cancel: Mutex<Option<oneshot::Sender<()>>>,
 }
 
@@ -70,7 +74,9 @@ pub async fn google_cancel(state: State<'_, Google>) -> Result<(), &'static str>
 
 #[tauri::command]
 pub async fn google_disconnect(state: State<'_, Google>) -> Result<(), &'static str> {
-    state.ids.lock().await.clear();
+    let mut ids = state.ids.lock().await;
+    ids.clear();
+    state.pending.lock().await.clear();
     #[cfg(windows)]
     return forget();
     #[cfg(not(windows))]
@@ -99,4 +105,55 @@ pub async fn google_preview(state: State<'_, Google>, id: String) -> Result<Prev
 pub async fn google_events(state: State<'_, Google>) -> Result<Vec<Event>, String> {
     let _guard = state.ids.lock().await;
     google::events(account()?).await
+}
+
+#[tauri::command]
+pub async fn chat_route(
+    state: State<'_, Google>,
+    prompt: String,
+    midnights: [i64; 4],
+) -> Result<Option<Proposal>, String> {
+    match route(&prompt, midnights)? {
+        Intent::Chat => Ok(None),
+        Intent::Document => Ok(Some(Proposal::Document)),
+        Intent::Google(plan) => {
+            let _guard = state.ids.lock().await;
+            let access = saved()?
+                .ok_or("Connect Google in Integrations → Gmail & Calendar, then try again.")?
+                .access;
+            plan.check_access(access)?;
+            Ok(Some(state.pending.lock().await.stage(plan)))
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn discard_read(state: State<'_, Google>, id: u32) -> Result<(), String> {
+    let _ = state.pending.lock().await.take(id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn chat_read(
+    state: State<'_, Google>,
+    client: State<'_, Ollama>,
+    id: u32,
+    model: String,
+    reply: Channel<String>,
+) -> Result<(), String> {
+    let guard = state.ids.lock().await;
+    let plan = state.pending.lock().await.take(id)?;
+    client
+        .approved_read(
+            &model,
+            plan.name(),
+            plan.summary,
+            async move {
+                let result = plan.fetch(account()?).await;
+                drop(guard);
+                result
+            },
+            |text| reply.send(text.to_owned()).is_ok(),
+        )
+        .await
 }

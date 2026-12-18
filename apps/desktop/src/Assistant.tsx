@@ -32,6 +32,7 @@ function Reply({
             {turn.model} · {turn.plan ? "Plan" : "Ask"}
           </code>
         </header>
+        {turn.source && <code>{turn.source} · Session only</code>}
         <div>
           {turn.answer ||
             (turn.state === "interrupted" ? "No reply received." : "Thinking…")}
@@ -42,13 +43,14 @@ function Reply({
         {turn.state !== "streaming" && (
           <div className="reply-actions">
             {turn.answer && <button onClick={copyAnswer}>{copy}</button>}
-            {turn.state === "complete" ? (
-              <button onClick={() => save(turn.answer)}>Create task</button>
-            ) : (
-              <button disabled={!restore} onClick={restore}>
-                Reuse prompt
-              </button>
-            )}
+            {!turn.source &&
+              (turn.state === "complete" ? (
+                <button onClick={() => save(turn.answer)}>Create task</button>
+              ) : (
+                <button disabled={!restore} onClick={restore}>
+                  Reuse prompt
+                </button>
+              ))}
           </div>
         )}
       </article>
@@ -167,10 +169,13 @@ export function Assistant({
           {!visible.length && <p>No matching chats</p>}
         </div>
         <div className="save-copy">
-          <p>Only saved copies survive restart.</p>
+          <p>Saved copies exclude private reads.</p>
           <button
             className="action"
-            disabled={busy || !active.turns.some((t) => t.state === "complete")}
+            disabled={
+              busy ||
+              !active.turns.some((t) => t.state === "complete" && !t.source)
+            }
             onClick={archive}
           >
             Save chat
@@ -212,7 +217,7 @@ export function Assistant({
                     ? "Local assistant ready"
                     : status}
               </h3>
-              <code>{model || "No model selected"} · No automatic tools</code>
+              <code>{model || "No model selected"} · Reads need approval</code>
             </div>
             <b>{active.plan ? "Plan" : "Ask"} mode</b>
           </article>
@@ -221,7 +226,7 @@ export function Assistant({
               <h1>{model ? "What can I help with?" : "Connect to Ollama"}</h1>
               <p>
                 {model
-                  ? "Ask a question or turn an idea into a plan."
+                  ? "Try “Show my unread emails”, “List my meetings today” or “Read my document”."
                   : "Start Ollama on your PC, then check the installed models in the desktop app."}
               </p>
               {!model ? (

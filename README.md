@@ -1,6 +1,6 @@
 # SAN AI
 
-A local-first Windows desktop assistant. The v0.6 preview adds optional read-only Gmail and Calendar tools. Chat, tasks, documents and scheduling work locally without a Google account. AI inference uses your own Ollama installation. Only Google sign-in and Google data reads need internet access at runtime.
+A local-first Windows desktop assistant. The v0.7.0 preview lets you request Gmail, Google Calendar and local documents in Ask mode. Chat, tasks, documents and scheduling work locally without a Google account. AI inference uses your own Ollama installation. Only Google sign-in and Google data reads need internet access at runtime.
 
 ## Start on Windows
 
@@ -23,13 +23,33 @@ The first run downloads build dependencies. The app does not download models. It
 - **Live Inspector** shows session events and hardware samples. The title bar toggle opens or hides it. On narrow windows it starts closed.
 - **Settings** saves a local display name. Eco pauses the sphere. It does not adjust the system power plan.
 
+## Ask about connected data
+
+Use **Ask** for one source at a time. Check the proposed search before choosing **Allow one read**. Cancel keeps your draft. **Plan** never requests a read.
+
+| Try asking | What you get |
+| --- | --- |
+| Show my latest five unread emails. | Up to five unread inbox senders and subjects |
+| Is there any Internshala mail? | Up to five Gmail matches, including read messages |
+| Find emails from Alex today. | A sender search for the current local day |
+| Search Gmail with subject Interview. | A literal subject search |
+| Do I have any meetings today? | Up to ten primary calendar events overlapping today |
+| Summarize my upcoming calendar events. | Titles and start times with a short local summary |
+| Summarize my document. | The file picker workflow below, with the question preserved |
+
+The router recognizes short English requests. Check the displayed filter and rephrase if needed. Gmail sends the approved filter to Google. Unread searches stay in the inbox. Calendar supports upcoming events, today and tomorrow. Times in chat include the offset returned by Calendar. Use Integrations to preview an individual unread message and summarize its contents.
+
+Plain lists work with Ollama stopped. Asking for a summary sends only the displayed metadata, up to 2,000 bytes, to the selected local model. Check the original records before acting on a summary. Text inside a message, event or document can mislead the model.
+
+Private turns stay visible until you delete the chat or quit the app. The tray keeps sessions open. Disconnecting prevents new reads and leaves existing chat results visible. Private turns stay out of subsequent prompts, activity logs and saved chat copies. Text you manually copy into a new message follows ordinary chat rules.
+
 ## Read a document
 
 1. Open **Integrations** or click the paperclip in the composer. Select **Connect** under Local documents. No separate MCP installation, credentials or Ollama model is required for the preview.
 2. Click **Choose file**. Select a local UTF-8 file up to 128 KiB with a `.txt`, `.md`, `.csv` or `.ics` extension. Markdown, spreadsheets exported as CSV and calendar exports are shown as plain text. Save a local copy first if Windows has only an online placeholder.
 3. Check the filename and size, then choose **Allow one read** or **Cancel**. The connector cannot write to the file.
 4. Search or select a passage in the preview. **Add selection to draft** keeps the current prompt and appends the excerpt. With an empty draft the app suggests a summary prompt. The complete draft must fit 2,800 characters. Review the text before sending to local Ollama.
-5. **Clear preview** discards the displayed text. **Disconnect** or leave Integrations to close the connection. Already copied excerpts remain in the chat draft. If you send and explicitly save that chat, the copy will include the excerpt.
+5. **Clear preview** discards the displayed text. **Disconnect** or leave Integrations to close the connection. Already copied excerpts remain in the chat draft. A turn sent from a document draft stays in the session and is excluded from saved chat copies.
 
 ## Connect Google on Windows
 
@@ -43,7 +63,7 @@ You can choose Gmail, Calendar or both. Use your own Google Cloud project for pe
 6. **Upcoming events** lists up to ten current or upcoming events from the primary calendar. Timed events appear in laptop time. All-day dates keep their original calendar day. Neither service needs Ollama to display data.
 7. **Clear** or leave the Google tab to clear displayed results. **Disconnect** deletes the saved local credential. To withdraw Google consent as well, remove the app in [Google Account connections](https://myaccount.google.com/connections). Disconnect and reconnect to switch accounts, change scopes or renew an expired grant. Testing grants may expire quickly.
 
-The requested scopes are `https://www.googleapis.com/auth/gmail.readonly` and `https://www.googleapis.com/auth/calendar.events.readonly`. The connector never sends mail, marks messages read or changes events. This preview has no scheduled Google reads, model-triggered tool calls, external MCP servers, Notion or WhatsApp access.
+The requested scopes are `https://www.googleapis.com/auth/gmail.readonly` and `https://www.googleapis.com/auth/calendar.events.readonly`. The connector never sends mail, marks messages read or changes events. This preview has no scheduled Google reads, autonomous reads, external MCP servers, Notion or WhatsApp access.
 
 For **Access denied**, verify that the signed-in account is a test user and each selected API is enabled in the same project as the desktop client. For a connection timeout, make sure your default browser can reach the app's temporary loopback address. If your network requires a proxy, the direct Google connection may fail. Other local functions remain available.
 
