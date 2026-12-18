@@ -1,3 +1,4 @@
+import type { Route } from "./Router";
 import { useRef, useState } from "react";
 import * as api from "./bridge";
 
@@ -69,11 +70,17 @@ export function useChats() {
     setActive(others[0] ?? blank(++serial.current));
     setOthers(others.slice(1));
   }
-  async function send(model: string, read?: api.GoogleRead) {
+  async function send(model: string, read?: api.GoogleRead, approved?: Route) {
     const question = active.draft.trim();
-    if (busy || !question || (!model && !read)) return;
+    const remote =
+      !read && !active.excerpt && approved?.mode !== "Local"
+        ? approved
+        : undefined;
+    if (busy || !question || (!model && !read && !remote)) return;
     const { turns, plan } = active;
-    const messages: api.Message[] = (active.excerpt || read ? [] : turns)
+    const messages: api.Message[] = (
+      active.excerpt || read || remote ? [] : turns
+    )
       .filter((t) => t.state === "complete" && !t.source)
       .slice(-4)
       .flatMap((t) => [
@@ -85,7 +92,7 @@ export function useChats() {
       question,
       source: read?.label ?? (active.excerpt ? "Document excerpt" : undefined),
       answer: "",
-      model: read && !read.summary ? "Read only" : model,
+      model: remote?.id ?? (read && !read.summary ? "Read only" : model),
       plan,
       time: new Date().toLocaleTimeString(),
       state: "streaming",
@@ -98,6 +105,7 @@ export function useChats() {
     });
     // Keep any draft typed while waiting. A late IPC token must not reopen a resolved turn.
     let settled = false;
+    let used = turn.model;
     const update = (state: Turn["state"], token = "", mailRef?: number) => {
       setActive((old) => {
         const latest = old.turns.at(-1);
@@ -106,7 +114,13 @@ export function useChats() {
           ...old,
           turns: [
             ...turns,
-            { ...latest, state, mailRef, answer: latest.answer + token },
+            {
+              ...latest,
+              model: used,
+              state,
+              mailRef,
+              answer: latest.answer + token,
+            },
           ],
         };
       });
@@ -115,7 +129,23 @@ export function useChats() {
       const append = (token: string) => {
         if (!settled) update("streaming", token);
       };
-      if (read) {
+      if (remote) {
+        try {
+          const answer = await api.routerChat(remote.id, question, plan);
+          update("complete", answer);
+        } catch (e) {
+          if (
+            remote.mode !== "Auto" ||
+            !model ||
+            !Array.isArray(e) ||
+            e[1] !== true
+          )
+            throw Array.isArray(e) ? e[0] : e;
+          used = model + " · local fallback";
+          await api.send(model, messages, plan, append);
+          update("complete");
+        }
+      } else if (read) {
         const mailRef = await api.read(model, read.id, read.summary, append);
         update("complete", "", mailRef ?? undefined);
       } else {

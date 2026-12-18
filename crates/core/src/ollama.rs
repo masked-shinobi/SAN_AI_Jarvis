@@ -148,7 +148,7 @@ impl Ollama {
             .await
     }
 
-    async fn exclusive(
+    pub(crate) async fn exclusive(
         &self,
         work: impl Future<Output = Result<(), String>>,
     ) -> Result<(), String> {

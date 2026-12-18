@@ -210,3 +210,11 @@ export const notionSearch = (query: string) =>
   invoke<NotionPage[]>("notion_search", { query });
 export const notionRead = (key: number) =>
   invoke<NotionExcerpt>("notion_read", { key });
+
+export const routerStatus = () => invoke<boolean>("router_status");
+export const routerConnect = (key: string) =>
+  invoke<void>("router_connect", { key });
+export const routerClear = () => invoke<void>("router_clear");
+export const routerModels = () => invoke<string[]>("router_models");
+export const routerChat = (model: string, prompt: string, plan: boolean) =>
+  invoke<string>("router_chat", { model, prompt, plan });

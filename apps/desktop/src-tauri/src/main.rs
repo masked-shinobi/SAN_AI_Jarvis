@@ -14,6 +14,32 @@ use sysinfo::System;
 use tauri::{ipc::Channel, Manager, State};
 
 #[tauri::command]
+fn router_status() -> Result<bool, &'static str> {
+    san_core::openrouter::connected()
+}
+#[tauri::command]
+async fn router_connect(key: String) -> Result<(), &'static str> {
+    san_core::openrouter::connect(key).await
+}
+#[tauri::command]
+fn router_clear() -> Result<(), &'static str> {
+    san_core::openrouter::clear()
+}
+#[tauri::command]
+async fn router_models() -> Result<Vec<String>, &'static str> {
+    san_core::openrouter::models().await
+}
+#[tauri::command]
+async fn router_chat(
+    client: State<'_, Ollama>,
+    model: String,
+    prompt: String,
+    plan: bool,
+) -> Result<String, (String, bool)> {
+    san_core::openrouter::chat(&client, &model, &prompt, plan).await
+}
+
+#[tauri::command]
 fn list_tasks(tasks: State<Tasks>) -> Result<Vec<Task>, &'static str> {
     tasks.list()
 }
@@ -147,6 +173,11 @@ fn main() {
             list_memories,
             read_chat,
             delete_memory,
+            router_status,
+            router_connect,
+            router_clear,
+            router_models,
+            router_chat,
             models,
             chat,
             stop,
