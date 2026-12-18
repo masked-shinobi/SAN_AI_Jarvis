@@ -1048,7 +1048,9 @@ function App() {
               ? "Cloud model · " +
                 approval.cloudModel +
                 ". Provider retention policies apply."
-              : "No data goes to OpenRouter."}{" "}
+              : approval.summary
+                ? "No data goes to OpenRouter."
+                : "No data goes to Ollama. No data goes to OpenRouter."}{" "}
             This read stays out of saved chats and future prompts. Attachments
             are excluded.
           </p>

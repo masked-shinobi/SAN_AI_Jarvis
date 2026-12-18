@@ -208,8 +208,9 @@ export function read(
     model,
     summarize: read.summary,
     reply,
-    details: !!read.details,
-    cloudModel: read.cloudModel ?? null,
+    ...(read.gmail
+      ? { details: !!read.details, cloudModel: read.cloudModel ?? null }
+      : {}),
   });
 }
 
