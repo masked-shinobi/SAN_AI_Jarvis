@@ -142,3 +142,21 @@ export const readDocument = (session: number, token: number) =>
   invoke<string>("read_document_once", { session, token });
 export const clearDocument = (session: number) =>
   invoke<void>("clear_document", { session });
+
+export type GoogleAccess = { gmail: boolean; calendar: boolean };
+export type Mail = { id: string; sender: string; subject: string };
+export type MailPreview = {
+  text: string;
+  snippet: boolean;
+  truncated: boolean;
+};
+export type CalendarEvent = { title: string; start: string; allDay: boolean };
+export const googleStatus = () => invoke<GoogleAccess | null>("google_status");
+export const googleConnect = (access: GoogleAccess) =>
+  invoke<GoogleAccess | null>("google_connect", { access });
+export const googleCancel = () => invoke<void>("google_cancel");
+export const googleDisconnect = () => invoke<void>("google_disconnect");
+export const googleUnread = () => invoke<Mail[]>("google_unread");
+export const googlePreview = (id: string) =>
+  invoke<MailPreview>("google_preview", { id });
+export const googleEvents = () => invoke<CalendarEvent[]>("google_events");

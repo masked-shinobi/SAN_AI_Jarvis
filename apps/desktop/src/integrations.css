@@ -80,11 +80,14 @@
   font-size: 12px;
 }
 .future-tools {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .future-tools article {
   background: var(--layer);
-  display: grid;
+  display: flex;
+  padding: 8px 14px;
+  justify-content: space-between;
+  align-items: center;
   gap: 6px;
 }
 .doc-preview {
@@ -117,7 +120,95 @@
   .integration-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .future-tools {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+}
+.connector-switch,
+.google-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.connector-switch {
+  background: var(--layer);
+  justify-self: start;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 4px;
+}
+.connector-switch button {
+  padding: 8px 14px;
+  color: var(--muted);
+  font-weight: 550;
+}
+.connector-switch button[aria-pressed="true"],
+.google-actions button[aria-pressed="true"] {
+  background: #122c49;
+  color: #91c8ff;
+}
+.service-options,
+.google-detail,
+.google-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.service-options label {
+  justify-content: flex-start;
+  gap: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.service-options input {
+  accent-color: var(--blue);
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.service-options strong,
+.google-results strong {
+  font-size: 13px;
+  color: var(--text);
+  display: block;
+  margin-bottom: 3px;
+}
+.google-panel > button,
+.google-detail > button {
+  justify-self: start;
+}
+.google-results > button,
+.google-results > div {
+  display: block;
+  text-align: left;
+  white-space: normal;
+  padding: 12px;
+  background: var(--card);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.google-panel,
+.google-results > * {
+  overflow-wrap: anywhere;
+}
+.mail-body,
+.mail-summary {
+  padding: 14px;
+  background: var(--bg);
+  border-radius: 8px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.mail-body {
+  max-height: clamp(110px, 20vh, 240px);
+  overflow: auto;
+}
+.mail-summary {
+  border-left: 2px solid var(--teal);
+}
+.mail-summary p {
+  color: var(--text);
 }

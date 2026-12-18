@@ -1,6 +1,6 @@
 # SAN AI
 
-A local-first Windows desktop assistant. The v0.5 preview adds a built-in, read-only MCP connector for local documents. It requires no hosted backend, paid AI key or cloud account.
+A local-first Windows desktop assistant. The v0.6 preview adds optional read-only Gmail and Calendar tools. Chat, tasks, documents and scheduling work locally without a Google account. AI inference uses your own Ollama installation. Only Google sign-in and Google data reads need internet access at runtime.
 
 ## Start on Windows
 
@@ -31,7 +31,21 @@ The first run downloads build dependencies. The app does not download models. It
 4. Search or select a passage in the preview. **Add selection to draft** keeps the current prompt and appends the excerpt. With an empty draft the app suggests a summary prompt. The complete draft must fit 2,800 characters. Review the text before sending to local Ollama.
 5. **Clear preview** discards the displayed text. **Disconnect** or leave Integrations to close the connection. Already copied excerpts remain in the chat draft. If you send and explicitly save that chat, the copy will include the excerpt.
 
-This release supports the bundled document server only. It does not sign into Notion, Gmail, Google Calendar or WhatsApp. External servers, automatic tool calls and scheduling document reads are outside this preview.
+## Connect Google on Windows
+
+You can choose Gmail, Calendar or both. Use your own Google Cloud project for personal testing. No AI API key or hosted SAN AI server is needed. Google permissions cover more data than the small subset these tools request. Only approve scopes you are comfortable granting.
+
+1. In [Google Cloud](https://console.cloud.google.com/), select or create a project. Enable the [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com) and/or [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) for your chosen services.
+2. Set up [Google Auth Platform](https://console.cloud.google.com/auth/overview). Complete Branding and Audience. For a personal account choose External, keep the project in Testing and add your Google address under Test users. Under Data Access choose the corresponding read-only scopes listed below. A managed account may require administrator approval.
+3. Under [Clients](https://console.cloud.google.com/auth/clients), create an OAuth client with application type **Desktop app**. Download its JSON to a private folder on this PC outside your repository. Keep this file private. Do not paste it into chat, upload it to Git, or open it in Local documents.
+4. In SAN AI, open **Integrations → Gmail & Calendar**, check the services you want and select **Choose JSON & sign in**. Select your downloaded desktop JSON. Verify the project, account and permissions in your browser. Return to SAN AI to confirm connection. Sign-in times out after three minutes. Cancel or decline to leave the app disconnected.
+5. **Load unread mail** lists up to five unread inbox messages. Choose one to preview its plain text, capped at 2,400 characters. If unavailable, the app tries the Gmail snippet. Large messages may exceed the preview limit. Select **Summarize locally** to submit just the subject and preview with a summary instruction to your selected local model. Check deadlines against the original email. Summaries can be incomplete or incorrect.
+6. **Upcoming events** lists up to ten current or upcoming events from the primary calendar. Timed events appear in laptop time. All-day dates keep their original calendar day. Neither service needs Ollama to display data.
+7. **Clear** or leave the Google tab to clear displayed results. **Disconnect** deletes the saved local credential. To withdraw Google consent as well, remove the app in [Google Account connections](https://myaccount.google.com/connections). Disconnect and reconnect to switch accounts, change scopes or renew an expired grant. Testing grants may expire quickly.
+
+The requested scopes are `https://www.googleapis.com/auth/gmail.readonly` and `https://www.googleapis.com/auth/calendar.events.readonly`. The connector never sends mail, marks messages read or changes events. This preview has no scheduled Google reads, model-triggered tool calls, external MCP servers, Notion or WhatsApp access.
+
+For **Access denied**, verify that the signed-in account is a test user and each selected API is enabled in the same project as the desktop client. For a connection timeout, make sure your default browser can reach the app's temporary loopback address. If your network requires a proxy, the direct Google connection may fail. Other local functions remain available.
 
 ## Automation Studio
 
@@ -42,7 +56,7 @@ This release supports the bundled document server only. It does not sign into No
 5. For an optional background start at Windows sign-in, keep the EXE in a stable location and enable **Settings → Background agent**. Turn the option off before moving or replacing it, then enable it again from the new copy. No administrator launch is required.
 6. Pause one schedule or all schedules. Timed runs follow their missed-run setting when resumed. Removing a schedule cancels pending approvals and keeps previously created tasks. To change a schedule's title or permission, remove it and create a new one.
 
-Scheduling works without Ollama. This build cannot run scripts, send messages, access email or connect external tools. Planned modules are marked Later. Closing the window exits the app. Activity, drafts and unsaved chat sessions clear on exit. Schedules, run records, tasks, notes and saved chat copies remain in the same unencrypted SQLite database under the app's local data directory on this device. Avoid entering secrets.
+Scheduling works without Ollama. The scheduler can only create local tasks. It cannot run scripts, send messages or call Google tools. Planned modules are marked Later. Closing the window exits the app. Activity, drafts and unsaved chat sessions clear on exit. Schedules, run records, tasks, notes and saved chat copies remain in the same unencrypted SQLite database under the app's local data directory on this device. Avoid entering secrets.
 
 ## Build and test
 

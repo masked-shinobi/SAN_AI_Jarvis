@@ -22,6 +22,16 @@ The Windows picker supplies the path on the native side. The connector accepts r
 
 Disconnect and normal page navigation release the session. SAN AI does not persist the path, permission or preview. Session events omit document names and content. The Windows file picker can have its own history. The preview is a read-only text field. No document markup is evaluated. The user can add reviewed text to a draft, which then follows ordinary chat retention rules. Quoted instructions may still influence a model reply. They cannot execute tools.
 
+## Google connector
+
+The Windows picker accepts a local desktop-client JSON up to 32 KiB. Only the installed client ID and secret are read. The native code ignores all endpoints in the file. The default browser handles Google authorization with a random state and PKCE S256. A temporary IPv4 loopback listener uses an ephemeral port and accepts only a matching GET callback, host and state. The listener closes on completion, cancellation or timeout. Token exchange and refresh use fixed HTTPS endpoints with redirects and proxies disabled. The WebView receives only the two permission flags. Both default to off. Partial or unexpected grants fail closed.
+
+Windows Credential Manager holds a single generic credential with local-machine persistence for the current Windows user. It contains the desktop client details, selected services and refresh token. There is no plaintext fallback. Other processes running under this Windows user are part of the trust boundary. Disconnect deletes this credential only. The original JSON, browser history and Google consent remain separate. A saved connection can expire. The app checks access on the next explicit read.
+
+Each read creates a private in-process MCP session for one zero-argument operation. Only Rust can supply the single-use grant and refresh the access token. The Google APIs receive read-only GET requests using the selected scopes. Inbox metadata is limited to five messages. The native bridge accepts preview IDs only from its last successful unread list. It keeps those IDs in RAM until the next inbox load, disconnect or exit. A full message response is capped at 2 MiB. The parser skips attachment parts and HTML and never fetches linked assets or separate attachments. The calendar tool requests ten primary-calendar entries. HTTP responses are bounded, with 15 seconds per request and 45 seconds per tool operation. No scheduler or model can invoke these tools.
+
+Results render as text. Clear or leaving the tab removes results from the UI. The tray keeps open views in memory. Summaries use one isolated prompt in the same single-generation Ollama client, with no chat transcript, notes or other messages. Emails can influence responses. Model output cannot invoke tools. The app omits email and event contents from activity, localStorage and SQLite. Windows, Google and Ollama have their own retention policies.
+
 ## Local scheduler
 
 One Windows process owns the tray, window, worker thread and database. The single-instance plugin restores the window on a second launch. Tray mode retains the WebView and any open session in memory. A private Rust channel wakes the worker after schedule changes. It sleeps indefinitely without an enabled timed schedule. Otherwise it checks local calendar minutes every 20 seconds. An event tells the UI to refresh. Window focus also refreshes the board.
@@ -38,7 +48,7 @@ Windows sign-in startup defaults to off. Only the explicit setting registers the
 - Extend the schema by forward migrations for workflows and versioned steps, integrations, skills, checkpoints and redacted audit events. Keep tokens in Windows Credential Manager. Never store credentials in task text or logs.
 - Model output can propose a typed action. Rust checks the input schema, tool identity, current scope, resource limits and approvals before execution. Require review of generated scripts, messages and external writes. A changed payload invalidates approval. A global stop must block new work and request cancellation of running jobs.
 - Store a unique job occurrence before execution. At sign-in or resume, apply a configurable skip, latest-only or bounded catch-up policy. Reconcile uncertain writes with the external system before retrying. Stop on ambiguous results. No execution occurs while powered off.
-- Keep external MCP servers, Gmail, Notion, Calendar, voice and optional workers separate. Review scopes before enabling a new server. WhatsApp depends on an authorized supported interface. No paid service may be essential to the desktop core.
+- Keep external MCP servers, Notion, voice and optional workers separate. Review scopes before enabling a new server. WhatsApp depends on an authorized supported interface. No paid service may be essential to the desktop core.
 
 ## Checklist for a Windows preview
 
@@ -50,3 +60,6 @@ Windows sign-in startup defaults to off. Only the explicit setting registers the
 5. Schedule a test task two minutes ahead with approval on. Send the app to the tray. Reopen it after the due minute, approve once and verify one new task. Repeat with automatic creation and check history.
 6. Enable startup, sign out and back in, restore the app from the tray and turn startup off. Check both missed-run settings after sleep or exit. Test Pause all and Quit separately.
 7. Open Integrations, connect and pick a small local Markdown file. Cancel and confirm no preview. Pick it again, approve once, select a phrase and add it to an existing draft. Check that the phrase is present, nothing was sent and returning to Integrations requires connecting again. Try a file larger than 128 KiB and verify the rejection.
+
+8. Use a test Google project and mailbox. Decline consent, check cancellation and retry with Calendar alone. Verify an all-day event and a timed event on the primary calendar. Restart to check the saved credential. Disconnect, then reconnect with Gmail. Confirm preview leaves a message unread, verify a local summary and stop one mid-stream. Check that the ordinary draft, history and activity contain no email data. Disconnect and revoke the test grant.
+9. CI tests local callback parsing, PKCE, scope enforcement, MIME extraction, MCP rejection and a temporary Windows credential round trip. Browser tests use a mocked bridge. Live Google consent, Google API responses and performance on the target laptop require a separate user test.

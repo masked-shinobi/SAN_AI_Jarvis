@@ -93,8 +93,10 @@ function App() {
     );
   const chats = useChats();
   const engine = useScheduler(setTasks);
+  const [summarizing, setSummarizing] = useState(false);
+  const [googleOpen, setGoogleOpen] = useState(false);
+  const busy = chats.busy || summarizing;
   const {
-    busy,
     active: { draft: prompt, plan },
   } = chats;
   const setPrompt = (draft: string) => chats.edit({ draft });
@@ -186,6 +188,7 @@ function App() {
       return;
     }
     if (key === "workflows" || key === "logs") void engine.read(true);
+    setGoogleOpen(false);
     setScreen(key);
     if (key === "assistant") input.current?.focus();
   }
@@ -324,7 +327,7 @@ function App() {
         <strong>
           <i /> SAN AI
         </strong>
-        <code>v0.5.0</code>
+        <code>v0.6.0</code>
         <span className="crumb">/　{label(screen)}</span>
         <button
           className="model"
@@ -571,9 +574,14 @@ function App() {
                 </article>
                 <article>
                   <h3>Email & Calendar</h3>
-                  <p>Disconnected</p>
-                  <button onClick={() => navigate("integrations")}>
-                    {icon("queue")}View integrations
+                  <p>Read only · On demand</p>
+                  <button
+                    onClick={() => {
+                      navigate("integrations");
+                      setGoogleOpen(true);
+                    }}
+                  >
+                    {icon("queue")}Open Google
                   </button>
                 </article>
                 <article>
@@ -664,6 +672,10 @@ function App() {
             )}
             {screen === "integrations" && (
               <Integrations
+                googleOpen={googleOpen}
+                setGoogleOpen={setGoogleOpen}
+                model={model}
+                setSummarizing={setSummarizing}
                 draft={prompt}
                 busy={busy}
                 say={say}
@@ -993,8 +1005,7 @@ function App() {
             <>
               <p>{current?.[2]}.</p>
               <p>
-                Planned for a later release. This build has no external
-                connections or script execution.
+                Planned for a later release. Scripts cannot run in this build.
               </p>
             </>
           )}

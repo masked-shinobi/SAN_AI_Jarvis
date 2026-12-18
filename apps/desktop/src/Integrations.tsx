@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as api from "./bridge";
 import "./integrations.css";
+import { GooglePanel, type GoogleProps } from "./GooglePanel";
 
 interface Props {
   draft: string;
@@ -102,7 +103,42 @@ function Preview({
   );
 }
 
-export function Integrations({ draft, busy, sendToDraft, say }: Props) {
+export function Integrations(
+  props: Props &
+    GoogleProps & {
+      googleOpen: boolean;
+      setGoogleOpen: (open: boolean) => void;
+    },
+) {
+  const { googleOpen, setGoogleOpen } = props;
+  return (
+    <>
+      <div
+        className="connector-switch"
+        role="group"
+        aria-label="Choose connector"
+      >
+        <button aria-pressed={!googleOpen} onClick={() => setGoogleOpen(false)}>
+          Local documents
+        </button>
+        <button aria-pressed={googleOpen} onClick={() => setGoogleOpen(true)}>
+          Gmail &amp; Calendar
+        </button>
+      </div>
+      {googleOpen ? <GooglePanel {...props} /> : <LocalDocuments {...props} />}
+      <section className="future-tools" aria-label="Other integrations">
+        {["Notion", "WhatsApp"].map((name) => (
+          <article key={name}>
+            <h3>{name}</h3>
+            <code>Planned</code>
+          </article>
+        ))}
+      </section>
+    </>
+  );
+}
+
+function LocalDocuments({ draft, busy, sendToDraft, say }: Props) {
   const [connection, setConnection] = useState<api.DocumentConnection>();
   const [file, setFile] = useState<api.PickedDocument>();
   const [preview, setPreview] = useState<string>();
@@ -305,15 +341,6 @@ export function Integrations({ draft, busy, sendToDraft, say }: Props) {
           </div>
         </article>
       </div>
-      <h2>Other integrations</h2>
-      <section className="future-tools">
-        {["Gmail", "Google Calendar", "Notion", "WhatsApp"].map((name) => (
-          <article key={name}>
-            <h3>{name}</h3>
-            <code>Planned</code>
-          </article>
-        ))}
-      </section>
     </>
   );
 }
