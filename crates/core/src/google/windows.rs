@@ -22,9 +22,12 @@ fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(Some(0)).collect()
 }
 
-struct Vault(Vec<u16>);
+pub(crate) struct Vault(Vec<u16>);
 impl Vault {
-    fn read(&self) -> Result<Option<Account>> {
+    pub(crate) fn new(name: &str) -> Self {
+        Self(wide(name))
+    }
+    pub(crate) fn read<T: serde::de::DeserializeOwned>(&self) -> Result<Option<T>> {
         let mut raw = ptr::null_mut();
         // SAFETY: the target is NUL terminated. CredRead allocates one buffer on success.
         unsafe {
@@ -48,7 +51,7 @@ impl Vault {
             result
         }
     }
-    fn save(&mut self, account: &Account) -> Result<()> {
+    pub(crate) fn save(&mut self, account: &impl Serialize) -> Result<()> {
         let mut bytes = serde_json::to_vec(account).map_err(|_| VAULT)?;
         if bytes.len() > CRED_MAX_CREDENTIAL_BLOB_SIZE as usize {
             return Err(VAULT);
@@ -69,7 +72,7 @@ impl Vault {
         }
         Ok(())
     }
-    fn clear(&self) -> Result<()> {
+    pub(crate) fn clear(&self) -> Result<()> {
         // SAFETY: the target is a live NUL-terminated string.
         unsafe {
             if CredDeleteW(self.0.as_ptr(), CRED_TYPE_GENERIC, 0) == 0
@@ -108,11 +111,11 @@ fn open_login(url: &str) -> bool {
     result as isize > 32
 }
 
-pub async fn connect(path: &Path, access: Access) -> Result<Access> {
+pub(crate) fn local_file(path: &Path, extension: &str, limit: u64) -> Result<Vec<u8>> {
     crate::documents::local_drive(path).map_err(|_| BAD_FILE)?;
     if !path
         .extension()
-        .is_some_and(|s| s.eq_ignore_ascii_case("json"))
+        .is_some_and(|s| s.eq_ignore_ascii_case(extension))
     {
         return Err(BAD_FILE);
     }
@@ -124,14 +127,22 @@ pub async fn connect(path: &Path, access: Access) -> Result<Access> {
     let meta = file.metadata().map_err(|_| BAD_FILE)?;
     if !meta.is_file()
         || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-        || meta.len() > 32768
+        || meta.len() > limit
     {
         return Err(BAD_FILE);
     }
     let mut data = Vec::new();
-    file.take(32769)
+    file.take(limit + 1)
         .read_to_end(&mut data)
         .map_err(|_| BAD_FILE)?;
+    if data.len() as u64 > limit {
+        return Err(BAD_FILE);
+    }
+    Ok(data)
+}
+
+pub async fn connect(path: &Path, access: Access) -> Result<Access> {
+    let data = local_file(path, "json", 32768)?;
     let account = authorize(&data, access, open_login).await?;
     Vault(wide(NAME)).save(&account)?;
     Ok(access)
@@ -150,11 +161,11 @@ mod tests {
             "refresh_token":"fixture","access":{"gmail":true,"calendar":false}
         }))
         .unwrap();
-        assert!(vault.read().unwrap().is_none());
+        assert!(vault.read::<Account>().unwrap().is_none());
         vault.save(&example).unwrap();
-        let loaded = vault.read();
+        let loaded = vault.read::<Account>();
         vault.clear().unwrap();
         assert!(loaded.unwrap().unwrap().access.gmail);
-        assert!(vault.read().unwrap().is_none());
+        assert!(vault.read::<Account>().unwrap().is_none());
     }
 }

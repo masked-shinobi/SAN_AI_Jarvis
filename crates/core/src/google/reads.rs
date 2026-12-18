@@ -15,9 +15,9 @@ pub struct Mail {
 
 #[derive(Serialize, Deserialize)]
 pub struct Preview {
-    text: String,
-    snippet: bool,
-    truncated: bool,
+    pub(super) text: String,
+    pub(super) snippet: bool,
+    pub(super) truncated: bool,
 }
 
 #[derive(Serialize, Deserialize)]

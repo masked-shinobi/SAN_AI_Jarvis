@@ -1,6 +1,6 @@
 # SAN AI
 
-A local-first Windows desktop assistant. The v0.7.0 preview lets you request Gmail, Google Calendar and local documents in Ask mode. Chat, tasks, documents and scheduling work locally without a Google account. AI inference uses your own Ollama installation. Only Google sign-in and Google data reads need internet access at runtime.
+A local-first Windows desktop assistant. The v0.8.0 preview adds conversational Gmail follow-ups and an optional Notion connection. Chat, tasks, documents and scheduling work locally without a Google account. AI inference uses your own Ollama installation. Google and Notion connections require internet. Neither is required for local chat.
 
 ## Start on Windows
 
@@ -31,15 +31,22 @@ Use **Ask** for one source at a time. Check the proposed search before choosing 
 | --- | --- |
 | Show my latest five unread emails. | Up to five unread inbox senders and subjects |
 | Is there any Internshala mail? | Up to five Gmail matches, including read messages |
+| Any mail for an interview or assessment? | Search across Gmail for interviews, assessments, assignments and online or coding tests |
+| What about assessments? | After a Gmail search, look for assessment terms and keep an explicit sender filter if available |
+| Read #3 | Approve a plain-text preview of message 3 from the latest list |
+| Summarize it | After a preview, approve another read and ask local Ollama for the action and deadline |
+| Find my Notion notes | Open Notion and choose a page to review |
 | Find emails from Alex today. | A sender search for the current local day |
 | Search Gmail with subject Interview. | A literal subject search |
 | Do I have any meetings today? | Up to ten primary calendar events overlapping today |
 | Summarize my upcoming calendar events. | Titles and start times with a short local summary |
 | Summarize my document. | The file picker workflow below, with the question preserved |
 
-The router recognizes short English requests. Check the displayed filter and rephrase if needed. Gmail sends the approved filter to Google. Unread searches stay in the inbox. Calendar supports upcoming events, today and tomorrow. Times in chat include the offset returned by Calendar. Use Integrations to preview an individual unread message and summarize its contents.
+The router recognizes short English requests. Check the displayed filter and rephrase if needed. Gmail sends the approved filter to Google. Unread searches stay in the inbox. Calendar supports upcoming events, today and tomorrow. Times in chat include the offset returned by Calendar. Ask can preview a single read or unread result. Every follow-up needs its own approval. Use a number from the latest list in the same chat within ten minutes. Searching again replaces the numbers. An explicit new mail search resets the sender unless you specify it again. A short follow-up like “What about assessments?” can reuse a previous sender. Check scope before approving.
 
-Plain lists work with Ollama stopped. Asking for a summary sends only the displayed metadata, up to 2,000 bytes, to the selected local model. Check the original records before acting on a summary. Text inside a message, event or document can mislead the model.
+The lead sentence uses subject lines to suggest what to open first. An incomplete application or an interview opportunity does not establish a scheduled interview. Recruitment searches can also match the body of a message. Confirm details in the original email.
+
+Plain lists work with Ollama stopped. For a conversational explanation, tick **Explain with** in the approval dialog or ask for a summary. A message preview shows up to 2,400 characters or a snippet. A summary sends at most 2,000 bytes of the approved result to the selected local model. A deadline beyond that excerpt can be missed. Check the original records before acting on a summary. Text inside a message, event or document can mislead the model.
 
 Private turns stay visible until you delete the chat or quit the app. The tray keeps sessions open. Disconnecting prevents new reads and leaves existing chat results visible. Private turns stay out of subsequent prompts, activity logs and saved chat copies. Text you manually copy into a new message follows ordinary chat rules.
 
@@ -63,9 +70,19 @@ You can choose Gmail, Calendar or both. Use your own Google Cloud project for pe
 6. **Upcoming events** lists up to ten current or upcoming events from the primary calendar. Timed events appear in laptop time. All-day dates keep their original calendar day. Neither service needs Ollama to display data.
 7. **Clear** or leave the Google tab to clear displayed results. **Disconnect** deletes the saved local credential. To withdraw Google consent as well, remove the app in [Google Account connections](https://myaccount.google.com/connections). Disconnect and reconnect to switch accounts, change scopes or renew an expired grant. Testing grants may expire quickly.
 
-The requested scopes are `https://www.googleapis.com/auth/gmail.readonly` and `https://www.googleapis.com/auth/calendar.events.readonly`. The connector never sends mail, marks messages read or changes events. This preview has no scheduled Google reads, autonomous reads, external MCP servers, Notion or WhatsApp access.
+The requested scopes are `https://www.googleapis.com/auth/gmail.readonly` and `https://www.googleapis.com/auth/calendar.events.readonly`. The connector never sends mail, marks messages read or changes events. This preview has no scheduled Google reads, autonomous reads, external MCP servers or WhatsApp access.
 
 For **Access denied**, verify that the signed-in account is a test user and each selected API is enabled in the same project as the desktop client. For a connection timeout, make sure your default browser can reach the app's temporary loopback address. If your network requires a proxy, the direct Google connection may fail. Other local functions remain available.
+
+## Optional Notion setup on Windows
+
+Skip this section if you only want Gmail. Existing Google credentials work unchanged while valid.
+
+1. Create an [internal Notion connection](https://developers.notion.com/guides/connections-and-tokens/internal-connections) for a workspace you manage. Select **Read content** only and grant access to the pages you want available. Check inherited child-page access.
+2. Save only its secret in a temporary, private local UTF-8 file named `notion.token` outside this repository and any synced folder. In Notepad choose **All files** so Windows does not append .txt. Never paste a token into chat.
+3. Open **Integrations → Notion → Choose .token file**. SAN AI verifies the connection and stores the token separately in Windows Credential Manager. Remove the temporary file after connecting.
+4. Search by title, then click a result to read one page. The preview covers up to 30 top-level blocks. Nested items, embedded files and databases are skipped. Select text and choose **Add selection to draft** to review it before sending to local Ollama.
+5. Choose **Draft task** for an unchecked to-do. Edit and explicitly save a local copy, or cancel. No data is written back to Notion. Leaving the panel clears the preview. Disconnect deletes the local credential. Revoke the connection in Notion to invalidate the original token.
 
 ## Automation Studio
 

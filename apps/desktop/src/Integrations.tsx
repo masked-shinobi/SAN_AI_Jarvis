@@ -103,14 +103,16 @@ function Preview({
   );
 }
 
+type Connector = "local" | "google" | "notion";
 export function Integrations(
   props: Props &
     GoogleProps & {
-      googleOpen: boolean;
-      setGoogleOpen: (open: boolean) => void;
+      connector: Connector;
+      setConnector: (selected: Connector) => void;
+      proposeTask: (text: string) => void;
     },
 ) {
-  const { googleOpen, setGoogleOpen } = props;
+  const { connector, setConnector } = props;
   return (
     <>
       <div
@@ -118,16 +120,34 @@ export function Integrations(
         role="group"
         aria-label="Choose connector"
       >
-        <button aria-pressed={!googleOpen} onClick={() => setGoogleOpen(false)}>
+        <button
+          aria-pressed={connector === "local"}
+          onClick={() => setConnector("local")}
+        >
           Local documents
         </button>
-        <button aria-pressed={googleOpen} onClick={() => setGoogleOpen(true)}>
+        <button
+          aria-pressed={connector === "google"}
+          onClick={() => setConnector("google")}
+        >
           Gmail &amp; Calendar
         </button>
+        <button
+          aria-pressed={connector === "notion"}
+          onClick={() => setConnector("notion")}
+        >
+          Notion
+        </button>
       </div>
-      {googleOpen ? <GooglePanel {...props} /> : <LocalDocuments {...props} />}
+      {connector === "notion" ? (
+        <NotionPanel {...props} />
+      ) : connector === "google" ? (
+        <GooglePanel {...props} />
+      ) : (
+        <LocalDocuments {...props} />
+      )}
       <section className="future-tools" aria-label="Other integrations">
-        {["Notion", "WhatsApp"].map((name) => (
+        {["WhatsApp"].map((name) => (
           <article key={name}>
             <h3>{name}</h3>
             <code>Planned</code>
@@ -342,5 +362,224 @@ function LocalDocuments({ draft, busy, sendToDraft, say }: Props) {
         </article>
       </div>
     </>
+  );
+}
+
+function NotionPanel({
+  draft,
+  busy,
+  sendToDraft,
+  proposeTask,
+}: Props & { proposeTask: (text: string) => void }) {
+  const [connected, setConnected] = useState(false);
+  const [working, setWorking] = useState(api.native);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [pages, setPages] = useState<api.NotionPage[]>();
+  const [excerpt, setExcerpt] = useState<api.NotionExcerpt>();
+  useEffect(() => {
+    if (!api.native) return;
+    let active = true;
+    api
+      .notionStatus()
+      .then((v) => {
+        if (active) setConnected(v);
+      })
+      .catch(() => {
+        if (active) setError("Could not check Windows Credential Manager.");
+      })
+      .finally(() => {
+        if (active) setWorking(false);
+      });
+    return () => {
+      active = false;
+      void api.notionClear().catch(() => {});
+    };
+  }, []);
+  async function run(action: () => Promise<void>) {
+    if (working) return;
+    setWorking(true);
+    setError("");
+    try {
+      await action();
+    } catch (e) {
+      setError(
+        typeof e === "string" ? e : "Could not finish the Notion request.",
+      );
+    } finally {
+      setWorking(false);
+    }
+  }
+  function clear() {
+    setPages(undefined);
+    setExcerpt(undefined);
+  }
+  return (
+    <div className="integration-layout">
+      <article className="doc-card">
+        <header>
+          <div className="doc-title">
+            <img src="/assets/connect.svg" alt="" />
+            <div>
+              <h2>Notion</h2>
+              <code className={connected ? "doc-connected" : ""}>
+                {connected ? "Connected · " : ""}Read only
+              </code>
+            </div>
+          </div>
+          <button
+            className={connected ? "action" : "primary"}
+            disabled={!api.native || working}
+            onClick={() =>
+              run(async () => {
+                if (connected) {
+                  await api.notionDisconnect();
+                  clear();
+                  setQuery("");
+                  setConnected(false);
+                } else setConnected(await api.notionConnect());
+              })
+            }
+          >
+            {connected ? "Disconnect" : "Choose .token file"}
+          </button>
+        </header>
+        {!api.native ? (
+          <p>Open the Windows app to connect Notion.</p>
+        ) : !connected ? (
+          <p>
+            Optional. Connect a workspace to find shared pages and review open
+            to-dos.
+          </p>
+        ) : (
+          <>
+            <form
+              className="doc-controls"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(async () => {
+                  clear();
+                  setPages(await api.notionSearch(query.trim()));
+                });
+              }}
+            >
+              <input
+                aria-label="Notion page title"
+                maxLength={100}
+                value={query}
+                disabled={working}
+                placeholder="Page title…"
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <button className="action" disabled={working || !query.trim()}>
+                Search titles
+              </button>
+            </form>
+            {pages && (
+              <div className="google-results">
+                <code>
+                  {pages.length
+                    ? "Choose one page to read its top-level text."
+                    : "No matching shared pages."}
+                </code>
+                {pages.map((p) => (
+                  <button
+                    key={p.key}
+                    disabled={working}
+                    onClick={() =>
+                      run(async () => {
+                        clear();
+                        setExcerpt(await api.notionRead(p.key));
+                      })
+                    }
+                  >
+                    Read <bdi>{p.title}</bdi>
+                  </button>
+                ))}
+              </div>
+            )}
+            {excerpt && (
+              <>
+                <p>
+                  {excerpt.partial
+                    ? "Partial preview. Nested blocks, long content or unsupported items were skipped."
+                    : "Top-level page text"}
+                </p>
+                <Preview
+                  text={excerpt.text}
+                  draft={draft}
+                  busy={busy}
+                  sendToDraft={sendToDraft}
+                />
+                {excerpt.tasks.length > 0 && (
+                  <div className="google-results">
+                    <code>Review an open to-do before saving a local task</code>
+                    {excerpt.tasks.map((task, i) => (
+                      <button key={i} onClick={() => proposeTask(task)}>
+                        Draft task · <bdi>{task}</bdi>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+            {(excerpt || pages) && (
+              <button
+                className="action"
+                disabled={working}
+                onClick={() =>
+                  run(async () => {
+                    clear();
+                    await api.notionClear();
+                  })
+                }
+              >
+                Clear
+              </button>
+            )}
+          </>
+        )}
+        {working && <p role="status">Working…</p>}
+        {error && <p role="alert">{error}</p>}
+      </article>
+      <article className="doc-policy">
+        <h2>{connected ? "Privacy & access" : "Optional setup"}</h2>
+        {!connected && (
+          <>
+            <div>
+              <h3>1. Create an internal connection</h3>
+              <p>
+                In Notion, allow only Read content. Share just the pages you
+                want to use.
+              </p>
+            </div>
+            <div>
+              <h3>2. Import the token</h3>
+              <p>
+                Put the token alone in a private local file named notion.token
+                outside your repository. Choose it here. Remove the file after
+                connecting.
+              </p>
+            </div>
+          </>
+        )}
+        <div>
+          <h3>Windows Credential Manager</h3>
+          <p>
+            Notion receives the title search. Select one result to preview up to
+            30 blocks. Only text you add to a draft and send goes to local
+            Ollama.
+          </p>
+        </div>
+        <div>
+          <h3>Local tasks</h3>
+          <p>
+            Saving a reviewed task stores its title on this device. SAN AI
+            cannot edit Notion. Disconnect removes the saved token from this
+            device.
+          </p>
+        </div>
+      </article>
+    </div>
   );
 }
