@@ -31,6 +31,21 @@ export const sessionName = (session: Session) =>
   (session.excerpt ? "Document draft" : session.draft.trim()) ||
   "Untitled chat";
 
+// Match only standalone introductions. Model questions and compound requests
+// still go through the selected provider.
+export function isIntroduction(session: Session) {
+  if (session.excerpt) return false;
+  const text = session.draft
+    .toLowerCase()
+    .replace(/[’']/g, "")
+    .replace(/[?!.,]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+  return /^(?:(?:hi|hello|hey) )?(?:(?:can|could|may) i (?:know|ask) |(?:can|could|would) you |please )?(?:who (?:are you|you are)|what(?:s| is) your name|your name|introduce yourself|tell me (?:about yourself|who you are|your name))(?: please)?$/.test(
+    text,
+  );
+}
+
 export function useChats() {
   const serial = useRef(1);
   const [active, setActive] = useState(() => blank(1));
@@ -70,13 +85,13 @@ export function useChats() {
     setActive(others[0] ?? blank(++serial.current));
     setOthers(others.slice(1));
   }
-  async function send(model: string, read?: api.GoogleRead, approved?: Route) {
+  async function send(model: string, read?: api.GoogleRead, route?: Route) {
     const question = active.draft.trim();
     const remote =
-      !read && !active.excerpt && approved?.mode !== "Local"
-        ? approved
-        : undefined;
-    if (busy || !question || (!model && !read && !remote)) return;
+      !read && !active.excerpt && route?.mode !== "Local" ? route : undefined;
+    const introduction = !read && isIntroduction(active);
+    if (busy || !question || (!model && !read && !remote && !introduction))
+      return;
     const { turns, plan } = active;
     const messages: api.Message[] = (
       active.excerpt || read || remote ? [] : turns
@@ -97,12 +112,19 @@ export function useChats() {
       time: new Date().toLocaleTimeString(),
       state: "streaming",
     };
+    if (introduction) {
+      turn.model = "Built-in";
+      turn.answer =
+        "I’m SAN AI, your personal desktop assistant. I can help you plan tasks, explain code and summarize documents. With your approval, I can also check your connected Gmail and Calendar.";
+      turn.state = "complete";
+    }
     setActive({
       ...active,
       draft: "",
       excerpt: false,
       turns: [...turns, turn],
     });
+    if (introduction) return;
     // Keep any draft typed while waiting. A late IPC token must not reopen a resolved turn.
     let settled = false;
     let used = turn.model;
